@@ -172,7 +172,10 @@ async function resolveBearer(c: Context<AppEnv>, authorization: string): Promise
 
    const now = new Date()
    const isUsable =
-      row && !row.token.revokedAt && (!row.token.expiresAt || row.token.expiresAt > now)
+      row &&
+      !row.token.revokedAt &&
+      (!row.token.expiresAt || row.token.expiresAt > now) &&
+      row.token.sessionVersion >= row.user.sessionVersion
    if (!row || !isUsable) {
       throw new ApiError(401, "unauthorized", "Token is invalid, revoked or expired")
    }

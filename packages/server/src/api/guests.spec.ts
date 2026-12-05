@@ -14,7 +14,8 @@ import {
 import { eq } from "drizzle-orm"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import { sha256Hex } from "../auth/secrets"
-import { SESSION_COOKIE_NAME } from "../auth/session"
+import { createSessionToken, SESSION_COOKIE_NAME } from "../auth/session"
+import { insertLoginToken } from "../auth/tokens"
 import { recordLogin } from "../auth/users"
 import { invites, users, type UserRow } from "../db/schema"
 import {
@@ -486,6 +487,26 @@ describe("revoking", () => {
       expect(stillRevoked.status).toBe(401)
    })
 
+   it("rejects a token issued concurrently with the revocation", async () => {
+      const email = "racing@school.example"
+      await signInGuest(email, "race-site")
+      await signInGuest(email, "race-other-site")
+      // The user row as a /connect request read it before the revocation committed.
+      const [staleGuest] = await context.database.select().from(users).where(eq(users.email, email))
+      if (!staleGuest) throw new Error("Guest missing")
+
+      const revoke = await context.request(
+         "DELETE",
+         sitePath("race-site", `/guests/${staleGuest.id}`),
+         { credentials: memberCookie }
+      )
+      expect(revoke.status).toBe(204)
+
+      const { secret } = await insertLoginToken(context.database, staleGuest, "Overlay", "overlay")
+      const me = await context.request("GET", "/api/me", { credentials: { bearer: secret } })
+      expect(me.status).toBe(401)
+   })
+
    it("does not touch members", async () => {
       const response = await context.request(
          "DELETE",
@@ -510,9 +531,25 @@ describe("members", () => {
       expect(createTokenResponseSchema.parse(await response.json()).secret).toMatch(/^sqk_/)
    })
 
-   it("a guest who later signs in through OIDC becomes a member", async () => {
-      await signInGuest("joins-team@school.example")
-      const user = await recordLogin(context.database, { email: "joins-team@school.example" })
-      expect(user.guest).toBe(false)
+   it("a guest who later signs in through OIDC becomes a member and loses the guest's credentials", async () => {
+      const email = "joins-team@school.example"
+      const guestCookie = await signInGuest(email)
+      const guestToken = await overlayTokenFor(guestCookie)
+
+      const upgraded = await recordLogin(context.database, { email })
+      expect(upgraded.guest).toBe(false)
+
+      for (const as of [guestCookie, guestToken]) {
+         const me = await context.request("GET", "/api/me", { credentials: as })
+         expect(me.status).toBe(401)
+      }
+      const memberCookie = {
+         cookie: `${SESSION_COOKIE_NAME}=${await createSessionToken(context.config, upgraded)}`
+      }
+      const me = await context.request("GET", "/api/me", { credentials: memberCookie })
+      expect(meResponseSchema.parse(await me.json())).toMatchObject({ guest: false })
+      expect(await siteKeys(memberCookie)).toEqual(
+         expect.arrayContaining([grantedSite, secretSite])
+      )
    })
 })

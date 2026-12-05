@@ -86,7 +86,13 @@ export const tokens = pgTable(
       createdAt: createdAtColumn(),
       expiresAt: timestampColumn("expires_at"),
       revokedAt: timestampColumn("revoked_at"),
-      lastUsedAt: timestampColumn("last_used_at")
+      lastUsedAt: timestampColumn("last_used_at"),
+      /**
+       * The creator's `users.session_version` when the token was issued. A token from before the
+       * current version is rejected, so raising the version ends every token issued before it,
+       * including one issued concurrently with the raise.
+       */
+      sessionVersion: integer("session_version").notNull().default(0)
    },
    table => [uniqueIndex("tokens_hash_index").on(table.hash)]
 )

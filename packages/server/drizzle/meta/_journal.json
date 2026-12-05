@@ -36,6 +36,13 @@
       "when": 1796461999033,
       "tag": "0004_guest_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796465007173,
+      "tag": "0005_token_session_version",
+      "breakpoints": true
     }
   ]
 }
