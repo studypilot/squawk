@@ -8,6 +8,7 @@ import { useQuery } from "../api/hooks"
 import { CopyButton } from "../components/copy-button"
 import { EmptyState } from "../components/empty-state"
 import { CheckIcon, CloseIcon, CopyIcon, PencilIcon } from "../components/icons"
+import { useViewerIsGuest } from "../components/layout"
 import { ErrorNotice } from "../components/notice"
 import { RelativeTime } from "../components/relative-time"
 import { Skeleton, SkeletonRows } from "../components/skeleton"
@@ -63,6 +64,8 @@ function SitesTable({
    sites: Site[]
    onRenamed: (siteKey: string, displayName: string | null) => void
 }) {
+   // Guests cannot rename sites; the server refuses it too.
+   const canRename = useViewerIsGuest() !== true
    return (
       <div className="table-card">
          <table className="table sites-table">
@@ -100,7 +103,13 @@ function SitesTable({
                         </span>
                      </td>
                      <td>
-                        <DisplayNameEditor site={site} onSaved={onRenamed} />
+                        {canRename ? (
+                           <DisplayNameEditor site={site} onSaved={onRenamed} />
+                        ) : (
+                           <span className={site.displayName === null ? "text-3" : undefined}>
+                              {site.displayName ?? "No name"}
+                           </span>
+                        )}
                      </td>
                      <td className="numeric">
                         <span
