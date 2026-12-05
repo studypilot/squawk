@@ -7,7 +7,9 @@ import type { SquawkStatusFilter } from "../api/client"
 import { usePagedQuery, useQuery } from "../api/hooks"
 import { Author } from "../components/author"
 import { EmptyState } from "../components/empty-state"
+import { GuestsPanel } from "../components/guests-panel"
 import { BubbleIcon, CheckIcon, ChevronDownIcon, InboxIcon, SearchIcon } from "../components/icons"
+import { useViewerIsGuest } from "../components/layout"
 import { Menu } from "../components/menu"
 import { ErrorNotice } from "../components/notice"
 import { RelativeTime } from "../components/relative-time"
@@ -50,8 +52,11 @@ export function SitePage() {
    const [search, setSearch] = useState("")
    const [selectedId, setSelectedId] = useState<string | null>(null)
    const searchInput = useRef<HTMLInputElement>(null)
+   const [guestsOpen, setGuestsOpen] = useState(false)
    const navigate = useNavigate()
    const showToast = useToast()
+   // Guests cannot invite; the button appears once the viewer is known to be a member.
+   const canInvite = useViewerIsGuest() === false
 
    const sites = useQuery("sites", listSites)
    const site: Site | undefined = sites.data?.find(candidate => candidate.key === siteKey)
@@ -208,13 +213,28 @@ export function SitePage() {
                   )}
                </h1>
             </div>
-            {site !== undefined && (
+            {(site !== undefined || canInvite) && (
                <div className="site-counts">
-                  <span className="count-chip">{site.openCount} open</span>
-                  <span className="text-2">{site.resolvedCount} resolved</span>
+                  {site !== undefined && (
+                     <>
+                        <span className="count-chip">{site.openCount} open</span>
+                        <span className="text-2">{site.resolvedCount} resolved</span>
+                     </>
+                  )}
+                  {canInvite && (
+                     <button
+                        type="button"
+                        className="button button-secondary button-small"
+                        aria-expanded={guestsOpen}
+                        onClick={() => setGuestsOpen(open => !open)}
+                     >
+                        Guests
+                     </button>
+                  )}
                </div>
             )}
          </header>
+         {canInvite && guestsOpen && <GuestsPanel siteKey={siteKey} />}
 
          <div className="toolbar">
             <Segmented

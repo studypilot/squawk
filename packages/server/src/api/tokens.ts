@@ -1,11 +1,11 @@
 import { createTokenInputSchema } from "@squawk/shared"
 import { and, desc, eq, or } from "drizzle-orm"
 import { Hono } from "hono"
-import { getUserPrincipal } from "../auth/principal"
+import { getMemberPrincipal, getPrincipal } from "../auth/principal"
 import { insertToken } from "../auth/tokens"
 import type { AppEnv } from "../context"
 import { sites, tokens, users } from "../db/schema"
-import { notFound, parseInput } from "../http/errors"
+import { forbidden, notFound, parseInput } from "../http/errors"
 import { readJsonBody } from "../http/json"
 import { isUuid } from "../uuid"
 import { toTokenView } from "./views"
@@ -15,7 +15,7 @@ export const tokenRoutes = new Hono<AppEnv>()
 /** Own login tokens plus every agent token, newest first, including revoked ones. */
 tokenRoutes.get("/", async c => {
    const { database } = c.var.dependencies
-   const { user } = await getUserPrincipal(c)
+   const { user } = await getMemberPrincipal(c)
    const rows = await database
       .select({ token: tokens, siteKey: sites.key, creator: users })
       .from(tokens)
@@ -29,7 +29,7 @@ tokenRoutes.get("/", async c => {
 /** Creates an agent token. The secret is in this response only. */
 tokenRoutes.post("/", async c => {
    const { database } = c.var.dependencies
-   const { user } = await getUserPrincipal(c)
+   const { user } = await getMemberPrincipal(c)
    const input = parseInput(createTokenInputSchema, await readJsonBody(c))
 
    let siteId: string | null = null
@@ -51,19 +51,23 @@ tokenRoutes.post("/", async c => {
    return c.json({ token: toTokenView(token, input.siteKey, user), secret }, 201)
 })
 
-/** Revokes a token. Any agent token, or the caller's own login token. Idempotent. */
+/**
+ * Revokes a token. Members: any agent token, or their own login token. Guests: their own tokens
+ * only, so the overlay's sign-out works for them. Idempotent.
+ */
 tokenRoutes.delete("/:id", async c => {
    const { database } = c.var.dependencies
-   const { user } = await getUserPrincipal(c)
+   const principal = await getPrincipal(c)
+   if (principal.kind !== "user") throw forbidden("Agent tokens cannot manage tokens")
+   const { user } = principal
    const id = c.req.param("id")
    if (!isUuid(id)) throw notFound("Token not found")
 
+   const ownToken = eq(tokens.createdByUserId, user.id)
    const [token] = await database
       .select()
       .from(tokens)
-      .where(
-         and(eq(tokens.id, id), or(eq(tokens.kind, "agent"), eq(tokens.createdByUserId, user.id)))
-      )
+      .where(and(eq(tokens.id, id), user.guest ? ownToken : or(eq(tokens.kind, "agent"), ownToken)))
    if (!token) throw notFound("Token not found")
    if (!token.revokedAt) {
       await database.update(tokens).set({ revokedAt: new Date() }).where(eq(tokens.id, id))

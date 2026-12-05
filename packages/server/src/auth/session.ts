@@ -11,14 +11,32 @@ export function isSecureOrigin(config: Config): boolean {
    return config.publicUrl.startsWith("https://")
 }
 
-/** Signs the stateless session: an HS256 JWT with the user id and email, valid for 12 hours. */
-export async function createSessionToken(
-   config: Config,
-   user: { id: string; email: string }
-): Promise<string> {
+export interface SessionUser {
+   id: string
+   email: string
+   sessionVersion: number
+}
+
+export interface Session {
+   userId: string
+   /** Must equal `users.session_version`; raising that ends the session. 0 for older cookies. */
+   version: number
+}
+
+/**
+ * Signs the stateless session: an HS256 JWT with the user id, email and session version, valid
+ * for 12 hours.
+ */
+export async function createSessionToken(config: Config, user: SessionUser): Promise<string> {
    const issuedAt = Math.floor(Date.now() / 1000)
    return sign(
-      { sub: user.id, email: user.email, iat: issuedAt, exp: issuedAt + SESSION_TTL_SECONDS },
+      {
+         sub: user.id,
+         email: user.email,
+         ver: user.sessionVersion,
+         iat: issuedAt,
+         exp: issuedAt + SESSION_TTL_SECONDS
+      },
       config.sessionSecret,
       "HS256"
    )
@@ -27,7 +45,7 @@ export async function createSessionToken(
 export async function setSessionCookie(
    c: Context,
    config: Config,
-   user: { id: string; email: string }
+   user: SessionUser
 ): Promise<void> {
    setCookie(c, SESSION_COOKIE_NAME, await createSessionToken(config, user), {
       httpOnly: true,
@@ -42,13 +60,15 @@ export function clearSessionCookie(c: Context, config: Config): void {
    deleteCookie(c, SESSION_COOKIE_NAME, { path: "/", secure: isSecureOrigin(config) })
 }
 
-/** Returns the user id of a valid session cookie, or null for a missing, forged or expired one. */
-export async function readSessionUserId(c: Context, config: Config): Promise<string | null> {
+/** Returns the session of a valid cookie, or null for a missing, forged or expired one. */
+export async function readSession(c: Context, config: Config): Promise<Session | null> {
    const token = getCookie(c, SESSION_COOKIE_NAME)
    if (!token) return null
    try {
       const payload = await verify(token, config.sessionSecret, "HS256")
-      return typeof payload.sub === "string" && isUuid(payload.sub) ? payload.sub : null
+      if (typeof payload.sub !== "string" || !isUuid(payload.sub)) return null
+      const version = typeof payload.ver === "number" ? payload.ver : 0
+      return { userId: payload.sub, version }
    } catch {
       return null
    }

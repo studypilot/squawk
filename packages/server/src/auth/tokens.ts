@@ -29,6 +29,7 @@ export async function insertToken(
          hash: sha256Hex(secret),
          siteId: newToken.siteId,
          createdByUserId: newToken.createdBy.id,
+         sessionVersion: newToken.createdBy.sessionVersion,
          expiresAt: newToken.expiresAt
       })
       .returning()

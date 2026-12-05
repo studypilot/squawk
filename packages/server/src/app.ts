@@ -5,6 +5,7 @@ import { bodyLimit } from "hono/body-limit"
 import { cors } from "hono/cors"
 import { HTTPException } from "hono/http-exception"
 import { LIMITS } from "@squawk/shared"
+import { createInviteRoutes, siteGuestRoutes } from "./api/guests"
 import { meRoutes } from "./api/me"
 import { screenshotRoutes } from "./api/screenshots"
 import { siteRoutes } from "./api/sites"
@@ -63,6 +64,8 @@ export function createApp(dependencies: AppDependencies): Hono<AppEnv> {
    app.route("/api/auth/connect", createConnectRoutes())
    app.route("/api/me", meRoutes)
    app.route("/api/sites", siteRoutes)
+   app.route("/api/sites", siteGuestRoutes)
+   app.route("/api/invites", createInviteRoutes())
    app.route("/api/squawks", squawkRoutes)
    app.route("/api/screenshots", screenshotRoutes)
    app.route("/api/tokens", tokenRoutes)

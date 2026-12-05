@@ -30,6 +30,7 @@ import {
 import type { Context } from "hono"
 import { Hono } from "hono"
 import {
+   allowedSitesCondition,
    assertSiteAccess,
    assertSquawkVisible,
    authorColumns,
@@ -80,7 +81,7 @@ squawkRoutes.get("/", async c => {
    const conditions: (SQL | undefined)[] = [
       statusCondition(query.status, principal),
       query.site ? eq(sites.key, query.site) : undefined,
-      principal.siteRestriction ? eq(sites.key, principal.siteRestriction) : undefined,
+      allowedSitesCondition(principal),
       query.page ? eq(squawks.page, query.page) : undefined,
       query.unread ? unreadFilter(principal) : undefined,
       query.cursor ? olderThanCursor(query.cursor) : undefined
@@ -195,7 +196,8 @@ squawkRoutes.post("/submit", async c => {
             and(
                inArray(squawks.id, ids),
                eq(squawks.status, "draft"),
-               eq(squawks.authorUserId, principal.user.id)
+               eq(squawks.authorUserId, principal.user.id),
+               visibleSiteIds(transaction, principal)
             )
          )
          .returning({ id: squawks.id })
@@ -377,6 +379,13 @@ async function findVisibleSquawk(
    assertSiteAccess(principal, squawk.siteKey)
    assertSquawkVisible(principal, squawk)
    return { principal, squawk }
+}
+
+/** Condition on `squawks.site_id` for the sites the caller may see; undefined when that is all. */
+function visibleSiteIds(database: Database, principal: Principal): SQL | undefined {
+   const condition = allowedSitesCondition(principal)
+   if (condition === undefined) return undefined
+   return inArray(squawks.siteId, database.select({ id: sites.id }).from(sites).where(condition))
 }
 
 function selectSquawks(database: Database) {

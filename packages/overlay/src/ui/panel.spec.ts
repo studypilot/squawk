@@ -174,7 +174,10 @@ describe("panel chrome", () => {
 
    it("shows the account and signs out", () => {
       const panelHandlers = handlers()
-      const element = render(listState([], { me: { principal: ADA, token: null } }), panelHandlers)
+      const element = render(
+         listState([], { me: { principal: ADA, token: null, guest: false } }),
+         panelHandlers
+      )
       expect(element.querySelector(".account .name")?.textContent).toBe("Ada Lovelace")
       element.querySelector<HTMLButtonElement>(".panel-footer .text-button")?.click()
       expect(panelHandlers.signOut).toHaveBeenCalledOnce()

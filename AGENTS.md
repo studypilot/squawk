@@ -35,7 +35,7 @@ brackets, and do not guess the answers you cannot read from the repository.
    - Does the host already run a reverse proxy with TLS? If not, use the Caddy override below.
    - Identity provider: Google Workspace [default] or another OpenID Connect provider (issuer URL).
    - Email domains that may sign in, e.g. `example.com`. Everyone with an address in these domains
-     gets access; there is no other access control.
+     gets access. Others can be invited as guests to single sites (README, "Guests").
    - Preview origins to trust, e.g. `https://*.preview.example.com`. Overlays on these origins sign
      in without a consent card.
 

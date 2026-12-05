@@ -27,7 +27,7 @@ export function createConnectRoutes(): Hono<AppEnv> {
 
    routes.get("/", async c => {
       const { config } = c.var.dependencies
-      await getSessionUser(c)
+      await getSessionUser(c, { allowGuests: true })
       const { origin } = parseInput(connectInfoQuerySchema, { origin: c.req.query("origin") })
       const response: ConnectInfoResponse = {
          origin,
@@ -38,7 +38,8 @@ export function createConnectRoutes(): Hono<AppEnv> {
 
    routes.post("/", async c => {
       const { database } = c.var.dependencies
-      const user = await getSessionUser(c)
+      // Guests get an overlay token too; it acts as the guest and sees their sites only.
+      const user = await getSessionUser(c, { allowGuests: true })
       const input = parseInput(connectInputSchema, await readJsonBody(c))
       if (!connectLimiter.tryConsume(clientAddress(c))) {
          throw new ApiError(429, "rate_limited", "Too many sign-ins, try again in a minute")
