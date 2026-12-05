@@ -32,7 +32,8 @@ describe("bearer tokens", () => {
       expect(me.status).toBe(200)
       expect(meResponseSchema.parse(await me.json())).toEqual({
          principal: { kind: "agent", id: token.id, name: "Claude" },
-         token: { id: token.id, name: "Claude", kind: "agent", siteKey: null }
+         token: { id: token.id, name: "Claude", kind: "agent", siteKey: null },
+         guest: false
       })
 
       const [stored] = await context.database.select().from(tokens).where(eq(tokens.id, token.id))

@@ -16,6 +16,9 @@ export const DEVICE_CODE_POLL_INTERVAL_SECONDS = 3
 /** Lifetime of tokens issued through the device-code flow (overlay and CLI logins). */
 export const LOGIN_TOKEN_TTL_DAYS = 30
 
+/** How long an invite link can be used before it expires. */
+export const INVITE_TTL_DAYS = 14
+
 /** Limits enforced by the server and mirrored by the clients. */
 export const LIMITS = {
    bodyMaxLength: 10_000,

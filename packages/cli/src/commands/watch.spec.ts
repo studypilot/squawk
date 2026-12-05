@@ -27,7 +27,8 @@ const me: MeResponse = {
       name: "CLI test-host",
       kind: "login",
       siteKey: null
-   }
+   },
+   guest: false
 }
 const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47])
 
@@ -274,7 +275,8 @@ describe("needsAttention", () => {
    it("compares agent tokens by token id", () => {
       const agentMe: MeResponse = {
          principal: { kind: "agent", id: "99999999-9999-4999-8999-999999999999", name: "Claude" },
-         token: null
+         token: null,
+         guest: false
       }
       const self: Author = { kind: "agent", id: agentMe.principal.id, name: "Claude" }
       const otherAgent: Author = { ...self, id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" }

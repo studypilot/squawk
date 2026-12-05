@@ -1,10 +1,19 @@
-import { eq } from "drizzle-orm"
+import { eq, inArray, sql, type SQL } from "drizzle-orm"
 import type { Context } from "hono"
 import type { AppEnv } from "../context"
-import { sites, tokens, users, type SquawkRow, type TokenRow, type UserRow } from "../db/schema"
+import type { Database } from "../db/index"
+import {
+   siteGuests,
+   sites,
+   tokens,
+   users,
+   type SquawkRow,
+   type TokenRow,
+   type UserRow
+} from "../db/schema"
 import { ApiError, forbidden, notFound } from "../http/errors"
 import { sha256Hex } from "./secrets"
-import { readSessionUserId } from "./session"
+import { readSession } from "./session"
 import { ensureUser, findUserById } from "./users"
 
 export type TokenWithSite = TokenRow & { siteKey: string | null }
@@ -15,9 +24,18 @@ export type Principal =
         user: UserRow
         /** The login token the request used; null for the session cookie or the dev user. */
         viaToken: TokenWithSite | null
-        siteRestriction: string | null
+        allowedSites: string[] | null
      }
-   | { kind: "agent"; token: TokenWithSite; siteRestriction: string | null }
+   | { kind: "agent"; token: TokenWithSite; allowedSites: string[] | null }
+
+export type UserPrincipal = Extract<Principal, { kind: "user" }>
+
+/*
+ * `allowedSites` is the one access rule for sites: null means every site, otherwise the caller
+ * sees exactly these site keys and everything else looks like it does not exist. It comes from a
+ * site-restricted token or, for guests, from their `site_guests` rows, read on every request so
+ * that revoking a guest takes effect immediately.
+ */
 
 const LAST_USED_UPDATE_INTERVAL_MS = 60_000
 const safeMethods = new Set(["GET", "HEAD", "OPTIONS"])
@@ -34,32 +52,51 @@ export async function getPrincipal(c: Context<AppEnv>): Promise<Principal> {
    return principal
 }
 
-/** Humans only: the session cookie, the dev user or a login token. Agent tokens get 403. */
-export async function getUserPrincipal(
-   c: Context<AppEnv>
-): Promise<Extract<Principal, { kind: "user" }>> {
+export function isGuest(principal: Principal): boolean {
+   return principal.kind === "user" && principal.user.guest
+}
+
+/**
+ * Members only: a person signed in through OIDC (or the dev user), with the session cookie or a
+ * login token. Agent tokens and guests get 403. Guards token management and invites.
+ */
+export async function getMemberPrincipal(c: Context<AppEnv>): Promise<UserPrincipal> {
    const principal = await getPrincipal(c)
-   if (principal.kind !== "user") throw forbidden("Agent tokens cannot manage tokens")
+   if (principal.kind !== "user") throw forbidden("Agent tokens cannot manage tokens or invites")
+   if (principal.user.guest) throw forbidden("Guests cannot manage tokens or invites")
    return principal
 }
 
 /**
  * A signed-in browser session (or the dev user), as required for approving device logins and
- * for the popup login. Tokens of either kind get 403.
+ * for the popup login. Tokens of either kind get 403, and guests too unless `allowGuests` is
+ * set: the popup login gives them an overlay token, but they cannot approve device logins.
  */
-export async function getSessionUser(c: Context<AppEnv>): Promise<UserRow> {
+export async function getSessionUser(
+   c: Context<AppEnv>,
+   options: { allowGuests?: boolean } = {}
+): Promise<UserRow> {
    const principal = await getPrincipal(c)
    if (principal.kind !== "user" || principal.viaToken) {
       throw forbidden("Do this from the browser while signed in, not with a token")
    }
+   if (principal.user.guest && !options.allowGuests)
+      throw forbidden("Guests cannot approve device logins")
    return principal.user
 }
 
-/** Site-restricted tokens see their own site only; everything else looks like it does not exist. */
+/** Sites outside `allowedSites` look like they do not exist. */
 export function assertSiteAccess(principal: Principal, siteKey: string): void {
-   if (principal.siteRestriction !== null && principal.siteRestriction !== siteKey) {
+   if (principal.allowedSites !== null && !principal.allowedSites.includes(siteKey)) {
       throw notFound("Site not found")
    }
+}
+
+/** Condition on `sites.key` for the sites the caller may see; undefined when that is all. */
+export function allowedSitesCondition(principal: Principal): SQL | undefined {
+   if (principal.allowedSites === null) return undefined
+   if (principal.allowedSites.length === 0) return sql`false`
+   return inArray(sites.key, principal.allowedSites)
 }
 
 /** True for the caller's own drafts. Drafts belong to the user, whichever client wrote them. */
@@ -103,17 +140,17 @@ async function resolvePrincipal(c: Context<AppEnv>): Promise<Principal> {
    const authorization = c.req.header("authorization")
    if (authorization) return resolveBearer(c, authorization)
 
-   const sessionUserId = await readSessionUserId(c, config)
-   const sessionUser = sessionUserId ? await findUserById(database, sessionUserId) : null
-   if (sessionUser) {
+   const session = await readSession(c, config)
+   const sessionUser = session ? await findUserById(database, session.userId) : null
+   if (sessionUser && session?.version === sessionUser.sessionVersion) {
       assertCsrfSafe(c)
-      return { kind: "user", user: sessionUser, viaToken: null, siteRestriction: null }
+      return userPrincipal(database, sessionUser, null)
    }
 
    if (config.devUserEmail) {
       assertCsrfSafe(c)
       const user = await ensureUser(database, config.devUserEmail)
-      return { kind: "user", user, viaToken: null, siteRestriction: null }
+      return userPrincipal(database, user, null)
    }
 
    throw new ApiError(401, "unauthorized", "Sign in or send a bearer token")
@@ -146,10 +183,34 @@ async function resolveBearer(c: Context<AppEnv>, authorization: string): Promise
    }
 
    const token: TokenWithSite = { ...row.token, lastUsedAt: now, siteKey: row.siteKey }
-   if (token.kind === "login") {
-      return { kind: "user", user: row.user, viaToken: token, siteRestriction: token.siteKey }
+   if (token.kind === "login") return userPrincipal(database, row.user, token)
+   if (row.user.guest) {
+      throw new ApiError(401, "unauthorized", "Token is invalid, revoked or expired")
    }
-   return { kind: "agent", token, siteRestriction: token.siteKey }
+   return { kind: "agent", token, allowedSites: token.siteKey === null ? null : [token.siteKey] }
+}
+
+/** Members see every site, guests their granted ones; a site-restricted token narrows either. */
+async function userPrincipal(
+   database: Database,
+   user: UserRow,
+   viaToken: TokenWithSite | null
+): Promise<UserPrincipal> {
+   let allowedSites = user.guest ? await guestSiteKeys(database, user.id) : null
+   const tokenSite = viaToken?.siteKey ?? null
+   if (tokenSite !== null) {
+      allowedSites = (allowedSites ?? [tokenSite]).filter(key => key === tokenSite)
+   }
+   return { kind: "user", user, viaToken, allowedSites }
+}
+
+async function guestSiteKeys(database: Database, userId: string): Promise<string[]> {
+   const rows = await database
+      .select({ key: sites.key })
+      .from(siteGuests)
+      .innerJoin(sites, eq(sites.id, siteGuests.siteId))
+      .where(eq(siteGuests.userId, userId))
+   return rows.map(row => row.key)
 }
 
 /**
@@ -160,7 +221,7 @@ async function resolveBearer(c: Context<AppEnv>, authorization: string): Promise
  * credentials. A DELETE carries no body and always needs that preflight, so only the origin rule
  * applies to it.
  */
-function assertCsrfSafe(c: Context<AppEnv>): void {
+export function assertCsrfSafe(c: Context<AppEnv>): void {
    const method = c.req.method
    if (safeMethods.has(method)) return
 

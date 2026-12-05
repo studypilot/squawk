@@ -10,10 +10,15 @@ meRoutes.get("/", async c => {
    const principal = await getPrincipal(c)
    const response: MeResponse =
       principal.kind === "agent"
-         ? { principal: toAgentAuthor(principal.token), token: describeToken(principal.token) }
+         ? {
+              principal: toAgentAuthor(principal.token),
+              token: describeToken(principal.token),
+              guest: false
+           }
          : {
               principal: toUserAuthor(principal.user),
-              token: principal.viaToken ? describeToken(principal.viaToken) : null
+              token: principal.viaToken ? describeToken(principal.viaToken) : null,
+              guest: principal.user.guest
            }
    return c.json(response)
 })

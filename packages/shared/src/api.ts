@@ -60,7 +60,12 @@ export const meResponseSchema = z.object({
          kind: z.enum(["login", "agent"]),
          siteKey: z.string().nullable()
       })
-      .nullable()
+      .nullable(),
+   /**
+    * True for guests: people without an account who were invited to review specific sites. They
+    * see only those sites and cannot manage tokens or invite anyone.
+    */
+   guest: z.boolean().default(false)
 })
 export type MeResponse = z.infer<typeof meResponseSchema>
 
@@ -340,6 +345,74 @@ export const createTokenResponseSchema = z.object({
    secret: z.string()
 })
 export type CreateTokenResponse = z.infer<typeof createTokenResponseSchema>
+
+// ---------------------------------------------------------------------------------------------
+// Guests
+// ---------------------------------------------------------------------------------------------
+
+/*
+ * Members (everyone who signs in through OIDC) invite people from outside the email domain to
+ * review one site. The server returns a single-use link; the member sends it themselves. Opening
+ * it makes the person a guest who sees only the sites they were invited to.
+ */
+
+/** A pending invite: created, not yet used, revoked or expired. */
+export const inviteSchema = z.object({
+   id: z.string().uuid(),
+   siteKey: siteKeySchema,
+   email: z.string(),
+   createdBy: userAuthorSchema,
+   createdAt: z.string().datetime(),
+   expiresAt: z.string().datetime()
+})
+export type Invite = z.infer<typeof inviteSchema>
+
+/** A guest with access to the site. */
+export const siteGuestSchema = z.object({
+   user: userAuthorSchema,
+   /** Who sent the invite the guest used last; null if that member no longer exists. */
+   invitedBy: userAuthorSchema.nullable(),
+   grantedAt: z.string().datetime()
+})
+export type SiteGuest = z.infer<typeof siteGuestSchema>
+
+/** GET /api/sites/:key/guests — members only. Pending invites and guests, newest first. */
+export const listSiteGuestsResponseSchema = z.object({
+   invites: z.array(inviteSchema),
+   guests: z.array(siteGuestSchema)
+})
+export type ListSiteGuestsResponse = z.infer<typeof listSiteGuestsResponseSchema>
+
+/**
+ * POST /api/sites/:key/invites — members only (session or login token). Creates the site if it
+ * does not exist yet and replaces any pending invite for the same address. 201.
+ */
+export const createInviteInputSchema = z.object({
+   email: z.email().max(320)
+})
+export type CreateInviteInput = z.infer<typeof createInviteInputSchema>
+
+export const createInviteResponseSchema = z.object({
+   invite: inviteSchema,
+   /** The single-use link, shown exactly once: `<PUBLIC_URL>/invite#<secret>`. */
+   url: z.string()
+})
+export type CreateInviteResponse = z.infer<typeof createInviteResponseSchema>
+
+/*
+ * DELETE /api/sites/:key/invites/:id revokes a pending invite (204). DELETE
+ * /api/sites/:key/guests/:userId removes the guest from the site, revokes their pending invites
+ * for it and ends all of the guest's sessions and tokens (204). Both members only.
+ */
+
+/** POST /api/invites/redeem — unauthenticated; sets the guest's session cookie. */
+export const redeemInviteInputSchema = z.object({ secret: z.string().min(1).max(200) })
+
+export const redeemInviteResponseSchema = z.object({
+   siteKey: siteKeySchema,
+   user: userAuthorSchema
+})
+export type RedeemInviteResponse = z.infer<typeof redeemInviteResponseSchema>
 
 // ---------------------------------------------------------------------------------------------
 // Device-code login (overlay and CLI)

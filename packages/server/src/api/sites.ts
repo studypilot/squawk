@@ -1,11 +1,17 @@
 import { siteKeySchema, updateSiteInputSchema, type Site } from "@squawk/shared"
-import { desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, sql } from "drizzle-orm"
 import { Hono } from "hono"
-import { assertSiteAccess, getPrincipal, type Principal } from "../auth/principal"
+import {
+   allowedSitesCondition,
+   assertSiteAccess,
+   getPrincipal,
+   isGuest,
+   type Principal
+} from "../auth/principal"
 import type { AppEnv } from "../context"
 import type { Database } from "../db/index"
 import { comments, sites, squawks } from "../db/schema"
-import { notFound, parseInput } from "../http/errors"
+import { forbidden, notFound, parseInput } from "../http/errors"
 import { readJsonBody } from "../http/json"
 import { readerUserId, unreadCondition } from "./read-state"
 import { toIsoString } from "./views"
@@ -14,7 +20,7 @@ export const siteRoutes = new Hono<AppEnv>()
 
 siteRoutes.get("/", async c => {
    const principal = await getPrincipal(c)
-   const items = await listSites(c.var.dependencies.database, principal, principal.siteRestriction)
+   const items = await listSites(c.var.dependencies.database, principal, null)
    return c.json({ items })
 })
 
@@ -23,6 +29,7 @@ siteRoutes.patch("/:key", async c => {
    const principal = await getPrincipal(c)
    const key = parseInput(siteKeySchema, c.req.param("key"))
    assertSiteAccess(principal, key)
+   if (isGuest(principal)) throw forbidden("Guests cannot rename sites")
    const input = parseInput(updateSiteInputSchema, await readJsonBody(c))
 
    const displayName = input.displayName?.trim() || null
@@ -38,9 +45,9 @@ siteRoutes.patch("/:key", async c => {
 })
 
 /**
- * Sites with squawk counts, most recently active first. Activity is a comment or a resolution.
- * Drafts are private, so they count neither as squawks nor as activity. `unreadCount` is the
- * caller's.
+ * Sites the caller may see, with squawk counts, most recently active first. Activity is a comment
+ * or a resolution. Drafts are private, so they count neither as squawks nor as activity.
+ * `unreadCount` is the caller's.
  */
 async function listSites(
    database: Database,
@@ -77,7 +84,12 @@ async function listSites(
       })
       .from(sites)
       .leftJoin(squawks, eq(squawks.siteId, sites.id))
-      .where(onlyKey === null ? undefined : eq(sites.key, onlyKey))
+      .where(
+         and(
+            allowedSitesCondition(principal),
+            onlyKey === null ? undefined : eq(sites.key, onlyKey)
+         )
+      )
       .groupBy(sites.id)
       .orderBy(sql`${lastActivityAt} desc nulls last`, desc(sites.createdAt))
 

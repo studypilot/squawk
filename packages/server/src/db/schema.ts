@@ -47,7 +47,14 @@ export const users = pgTable("users", {
    name: text("name"),
    avatarUrl: text("avatar_url"),
    createdAt: createdAtColumn(),
-   lastLoginAt: timestampColumn("last_login_at")
+   lastLoginAt: timestampColumn("last_login_at"),
+   /**
+    * Invited from outside the email domain: sees only the sites in `site_guests`, cannot manage
+    * tokens or invite. Cleared when the person signs in through OIDC.
+    */
+   guest: boolean("guest").notNull().default(false),
+   /** Part of every session cookie; raising it ends all sessions of the user (guest revocation). */
+   sessionVersion: integer("session_version").notNull().default(0)
 })
 
 export const sites = pgTable("sites", {
@@ -193,6 +200,54 @@ export const screenshots = pgTable("screenshots", {
 })
 
 /**
+ * Single-use invite links for guests. The secret is stored hashed like tokens; the link is shown
+ * once. Pending means not redeemed, not revoked and not expired.
+ */
+export const invites = pgTable(
+   "invites",
+   {
+      id: idColumn(),
+      siteId: uuid("site_id")
+         .notNull()
+         .references(() => sites.id, { onDelete: "cascade" }),
+      email: text("email").notNull(),
+      hash: text("hash").notNull(),
+      createdByUserId: uuid("created_by_user_id")
+         .notNull()
+         .references(() => users.id),
+      createdAt: createdAtColumn(),
+      expiresAt: timestampColumn("expires_at").notNull(),
+      redeemedAt: timestampColumn("redeemed_at"),
+      revokedAt: timestampColumn("revoked_at")
+   },
+   table => [
+      uniqueIndex("invites_hash_index").on(table.hash),
+      index("invites_site_email_index").on(table.siteId, table.email)
+   ]
+)
+
+/** Which sites a guest may see. Created or renewed when the guest redeems an invite. */
+export const siteGuests = pgTable(
+   "site_guests",
+   {
+      siteId: uuid("site_id")
+         .notNull()
+         .references(() => sites.id, { onDelete: "cascade" }),
+      userId: uuid("user_id")
+         .notNull()
+         .references(() => users.id, { onDelete: "cascade" }),
+      invitedByUserId: uuid("invited_by_user_id").references(() => users.id, {
+         onDelete: "set null"
+      }),
+      grantedAt: timestampColumn("granted_at").notNull().defaultNow()
+   },
+   table => [
+      primaryKey({ columns: [table.siteId, table.userId] }),
+      index("site_guests_user_index").on(table.userId)
+   ]
+)
+
+/**
  * Pending device-code logins. The device code is stored hashed. The login token is created when
  * the client polls an approved code, so no secret is ever stored here; the row is deleted then.
  */
@@ -221,3 +276,4 @@ export type TokenRow = typeof tokens.$inferSelect
 export type SquawkRow = typeof squawks.$inferSelect
 export type CommentRow = typeof comments.$inferSelect
 export type ScreenshotRow = typeof screenshots.$inferSelect
+export type InviteRow = typeof invites.$inferSelect

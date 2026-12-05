@@ -8,7 +8,10 @@ interface UserProfile {
    avatarUrl?: string | null
 }
 
-/** Creates the user or refreshes name and picture from the identity provider. */
+/**
+ * Creates the user or refreshes name and picture from the identity provider. Passing the OIDC
+ * checks makes a former guest a member.
+ */
 export async function recordLogin(database: Database, profile: UserProfile): Promise<UserRow> {
    const values = {
       email: profile.email.toLowerCase(),
@@ -21,7 +24,12 @@ export async function recordLogin(database: Database, profile: UserProfile): Pro
       .values(values)
       .onConflictDoUpdate({
          target: users.email,
-         set: { name: values.name, avatarUrl: values.avatarUrl, lastLoginAt: values.lastLoginAt }
+         set: {
+            name: values.name,
+            avatarUrl: values.avatarUrl,
+            lastLoginAt: values.lastLoginAt,
+            guest: false
+         }
       })
       .returning()
    if (!user) throw new Error("User upsert returned no row")

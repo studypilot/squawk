@@ -29,6 +29,13 @@
       "when": 1793567600027,
       "tag": "0003_dismissed",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796461999033,
+      "tag": "0004_guest_invites",
+      "breakpoints": true
     }
   ]
 }
