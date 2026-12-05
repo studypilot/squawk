@@ -1,22 +1,28 @@
 import {
    connectInfoResponseSchema,
    connectResponseSchema,
+   createInviteResponseSchema,
    createTokenResponseSchema,
    deviceInfoResponseSchema,
    errorResponseSchema,
+   listSiteGuestsResponseSchema,
    listSitesResponseSchema,
    listSquawksResponseSchema,
    listTokensResponseSchema,
    meResponseSchema,
+   redeemInviteResponseSchema,
    squawkDetailSchema
 } from "@squawk/shared"
 import type {
    ConnectInfoResponse,
    ConnectResponse,
+   CreateInviteResponse,
    createTokenInputSchema,
    CreateTokenResponse,
+   ListSiteGuestsResponse,
    ListSquawksResponse,
    MeResponse,
+   RedeemInviteResponse,
    Site,
    SquawkDetail,
    SquawkTargetStatus,
@@ -199,6 +205,33 @@ export function createToken(input: CreateTokenInput): Promise<CreateTokenRespons
 
 export async function revokeToken(tokenId: string): Promise<void> {
    await send("DELETE", `/api/tokens/${encodeURIComponent(tokenId)}`)
+}
+
+function siteGuestsPath(siteKey: string, rest: string): string {
+   return `/api/sites/${encodeURIComponent(siteKey)}${rest}`
+}
+
+export function listSiteGuests(siteKey: string): Promise<ListSiteGuestsResponse> {
+   return sendAndParse(listSiteGuestsResponseSchema, "GET", siteGuestsPath(siteKey, "/guests"))
+}
+
+export function createInvite(siteKey: string, email: string): Promise<CreateInviteResponse> {
+   return sendAndParse(createInviteResponseSchema, "POST", siteGuestsPath(siteKey, "/invites"), {
+      email
+   })
+}
+
+export async function revokeInvite(siteKey: string, inviteId: string): Promise<void> {
+   await send("DELETE", siteGuestsPath(siteKey, `/invites/${encodeURIComponent(inviteId)}`))
+}
+
+export async function revokeGuest(siteKey: string, userId: string): Promise<void> {
+   await send("DELETE", siteGuestsPath(siteKey, `/guests/${encodeURIComponent(userId)}`))
+}
+
+/** Uses the secret of an invite link; the response signs the browser in as the guest. */
+export function redeemInvite(secret: string): Promise<RedeemInviteResponse> {
+   return sendAndParse(redeemInviteResponseSchema, "POST", "/api/invites/redeem", { secret })
 }
 
 export function getDeviceInfo(userCode: string): Promise<DeviceInfo> {

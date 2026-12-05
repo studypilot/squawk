@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { Link, NavLink, Outlet } from "react-router"
+import { Link, NavLink, Outlet, useOutletContext } from "react-router"
 import { SquawkMark } from "../assets/squawk-mark"
 import { ApiError, getMe, loginUrl, logout } from "../api/client"
 import { useQuery } from "../api/hooks"
@@ -14,9 +14,23 @@ import { Skeleton } from "./skeleton"
 const VERSION = import.meta.env.VITE_SQUAWK_VERSION ?? "dev"
 const REPOSITORY_URL = "https://github.com/studypilot/squawk"
 
+interface LayoutContext {
+   /** Undefined until `/api/me` has answered. */
+   guest: boolean | undefined
+}
+
+/**
+ * Whether the viewer is a guest: true or false once known, undefined while loading or outside
+ * the layout. Only hides controls; the server enforces what guests may do.
+ */
+export function useViewerIsGuest(): boolean | undefined {
+   return useOutletContext<LayoutContext | null>()?.guest
+}
+
 export function Layout() {
    const me = useQuery("me", getMe)
    const signedOut = me.error instanceof ApiError && me.error.status === 401
+   const context: LayoutContext = { guest: me.data?.guest }
 
    return (
       <div className="app">
@@ -31,7 +45,7 @@ export function Layout() {
                      <NavLink to="/" end>
                         Sites
                      </NavLink>
-                     <NavLink to="/tokens">Tokens</NavLink>
+                     {me.data?.guest !== true && <NavLink to="/tokens">Tokens</NavLink>}
                   </nav>
                )}
                <div className="top-bar-end">
@@ -45,7 +59,9 @@ export function Layout() {
                </div>
             </div>
          </header>
-         <main className="content">{signedOut ? <SignedOutCard /> : <Outlet />}</main>
+         <main className="content">
+            {signedOut ? <SignedOutCard /> : <Outlet context={context} />}
+         </main>
          <footer className="footer">
             <span>Squawk {VERSION}</span>
             <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer">
@@ -116,7 +132,10 @@ function SignedOutCard() {
          <a className="button button-primary button-large" href={loginUrl(returnTo)}>
             Continue with Google
          </a>
-         <p className="auth-card-note">Sign in with your team&apos;s Google account.</p>
+         <p className="auth-card-note">
+            Sign in with your team&apos;s Google account. Guests open the invite link they were
+            sent.
+         </p>
       </section>
    )
 }

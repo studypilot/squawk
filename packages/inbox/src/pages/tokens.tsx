@@ -10,6 +10,7 @@ import { EmptyState } from "../components/empty-state"
 import { KeyIcon } from "../components/icons"
 import { ErrorNotice } from "../components/notice"
 import { RelativeTime } from "../components/relative-time"
+import { RevokeButton } from "../components/revoke-button"
 import { Skeleton, SkeletonRows } from "../components/skeleton"
 import { useToast } from "../components/toast"
 import { TokenSecret } from "../components/token-secret"
@@ -116,7 +117,7 @@ function TokenTable({ tokens, onRevoked }: { tokens: Token[]; onRevoked: () => v
                      </td>
                      <td className="numeric">
                         {token.revokedAt === null ? (
-                           <RevokeButton token={token} onRevoked={onRevoked} />
+                           <RevokeTokenButton token={token} onRevoked={onRevoked} />
                         ) : (
                            <span
                               className="text-3"
@@ -134,59 +135,20 @@ function TokenTable({ tokens, onRevoked }: { tokens: Token[]; onRevoked: () => v
    )
 }
 
-function RevokeButton({ token, onRevoked }: { token: Token; onRevoked: () => void }) {
-   const [confirming, setConfirming] = useState(false)
-   const [revoking, setRevoking] = useState(false)
+function RevokeTokenButton({ token, onRevoked }: { token: Token; onRevoked: () => void }) {
    const showToast = useToast()
 
    async function revoke() {
-      setRevoking(true)
       try {
          await revokeToken(token.id)
          showToast(`Revoked “${token.name}”`)
          onRevoked()
       } catch (caught) {
          showToast(caught instanceof Error ? caught.message : "Revoking failed.")
-      } finally {
-         setRevoking(false)
-         setConfirming(false)
       }
    }
 
-   if (confirming) {
-      return (
-         <span className="inline-confirm" role="group" aria-label={`Revoke ${token.name}?`}>
-            <span className="inline-confirm-question">Revoke?</span>
-            <button
-               type="button"
-               className="button button-danger button-small"
-               disabled={revoking}
-               onClick={() => void revoke()}
-            >
-               Yes
-            </button>
-            <button
-               type="button"
-               className="button button-ghost button-small"
-               disabled={revoking}
-               onClick={() => setConfirming(false)}
-            >
-               No
-            </button>
-         </span>
-      )
-   }
-
-   return (
-      <button
-         type="button"
-         className="button button-ghost button-small button-danger-text"
-         aria-label={`Revoke ${token.name}`}
-         onClick={() => setConfirming(true)}
-      >
-         Revoke
-      </button>
-   )
+   return <RevokeButton name={token.name} onRevoke={revoke} />
 }
 
 function CreateTokenForm({ onCreated }: { onCreated: () => void }) {

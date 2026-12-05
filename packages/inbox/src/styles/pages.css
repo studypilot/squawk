@@ -1478,3 +1478,32 @@ tr:hover .inline-edit-trigger,
 .working-banner-since {
    color: var(--sq-text-2);
 }
+
+/* Guests on the site page */
+
+.guests-card {
+   margin-bottom: 20px;
+}
+
+.guests-list {
+   border-top: 1px solid var(--sq-border);
+   display: flex;
+   flex-direction: column;
+   list-style: none;
+   margin: 16px 0 0;
+   padding: 0;
+}
+
+.guests-row {
+   align-items: center;
+   border-bottom: 1px solid var(--sq-border);
+   display: flex;
+   flex-wrap: wrap;
+   font-size: 13px;
+   gap: 4px 12px;
+   padding: 8px 0;
+}
+
+.guests-row > :last-child {
+   margin-left: auto;
+}

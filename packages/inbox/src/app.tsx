@@ -9,6 +9,7 @@ import { Layout } from "./components/layout"
 import { ToastProvider } from "./components/toast"
 import { ConnectPage } from "./pages/connect"
 import { DevicePage } from "./pages/device"
+import { InvitePage } from "./pages/invite"
 import { SitePage } from "./pages/site"
 import { SitesPage } from "./pages/sites"
 import { SquawkPage } from "./pages/squawk"
@@ -48,6 +49,8 @@ function RouteErrorPage() {
 export const routes: RouteObject[] = [
    // The overlay's sign-in popup: no navigation, and its own redirect to sign in.
    { path: "/connect", element: <ConnectPage />, errorElement: <RouteErrorPage /> },
+   // The link a guest gets: no navigation, and no redirect to sign in.
+   { path: "/invite", element: <InvitePage />, errorElement: <RouteErrorPage /> },
    {
       path: "/",
       element: <Layout />,
