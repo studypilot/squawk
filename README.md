@@ -79,7 +79,8 @@ flowchart LR
 - A squawk is a thread pinned to a DOM element, with a screenshot, the page, viewport and the build
   ref the reviewer saw.
 - Agents talk to the same server through the `squawk` CLI, signed in as the developer they work for.
-- Everyone signs in through your OIDC provider; access is an email-domain allowlist.
+- Your team signs in through your OIDC provider (an email-domain allowlist); people from outside
+  review single sites as [guests](#guests).
 
 ## What you get
 
@@ -99,7 +100,7 @@ workflow; any other agent can read it as instructions.
 
 **For operators.** One Docker image, Postgres 16 or newer, a `/data` volume for screenshots.
 Migrations run on start, `/healthz` for probes, JSON logs. Any OIDC provider (Google documented),
-an email-domain allowlist, revocable agent tokens stored as hashes.
+an email-domain allowlist, guest invites for single sites, revocable agent tokens stored as hashes.
 
 ## Quick start
 
@@ -210,6 +211,45 @@ ln -s "$PWD/skills/squawk" ~/.claude/skills/squawk
 ```
 
 Details: [docs/agents.md](docs/agents.md) and [packages/cli/README.md](packages/cli/README.md).
+
+## Guests
+
+Members (everyone who signs in through OIDC) can let someone from outside the email domain review
+exactly one site, for example a customer or a partner who has no account with your identity
+provider:
+
+1. Open the site in the inbox (`/sites/<site key>`, which works before the first squawk too), click
+   **Guests**, enter the email address and click **Create invite link**. Or call the API with a
+   session or a CLI login token:
+
+   ```bash
+   # The site key goes into the path URL-encoded (feature/settings → feature%2Fsettings).
+   curl -fsS -X POST "https://squawk.example.com/api/sites/feature%2Fsettings/invites" \
+      -H "Authorization: Bearer $(jq -r .token ~/.config/squawk/config.json)" \
+      -H "Content-Type: application/json" -d '{"email":"reviewer@partner.example"}'
+   ```
+
+   The response's `url` is the invite link.
+
+2. Copy the link (`https://squawk.example.com/invite#…`) and send it yourself. Squawk sends no
+   email. The link works once and expires after 14 days; a new invite for the same address
+   replaces the old link.
+3. The guest opens the link and clicks **Accept invite**. That signs them in as a guest for 12
+   hours, like any browser session, and opens the site in the inbox. On the preview they click
+   **Sign in** in the overlay; the popup uses that session and gives the overlay its usual 30-day
+   token.
+
+Guests see only the sites they were invited to, in the inbox, the overlay and the API alike, and
+everything else looks like it does not exist. They can list, read, create, reply to, resolve and
+draft squawks there. They cannot see other sites, invite anyone, rename sites, create tokens or
+approve device-code logins, so the CLI login and the overlay's code fallback are not available to
+them. Inviting the same address to another site adds that site.
+
+**Guests** on the site page lists pending invites and guests. Revoking an invite kills its link.
+Revoking a guest removes the site from their list and ends all of their sessions and tokens at once
+(also those used for other sites; the guest then needs a new invite to come back). When the guest's
+12-hour session has ended, the overlay keeps working with its token, but the inbox needs a new
+invite link. Addresses of the allowed email domains and of existing members cannot be invited.
 
 ## Screenshots
 

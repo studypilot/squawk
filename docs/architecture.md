@@ -42,7 +42,7 @@ flowchart LR
 
 | Table          | Holds                                                                                                                                                                                                                                                                                                                                            |
 | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `users`        | Everyone who signed in once: email, name, avatar. Created on first sign-in (or for the development user).                                                                                                                                                                                                                                        |
+| `users`        | Everyone who signed in once: email, name, avatar. Created on first sign-in (or for the development user), or as a guest (`guest`) when an invite is redeemed. `session_version` is part of every session cookie; raising it ends all sessions of the user.                                                                                       |
 | `sites`        | Site keys, created implicitly by the first squawk or a site-restricted token. Optional display name.                                                                                                                                                                                                                                             |
 | `squawks`      | Per-site numbered threads. `status` is `draft`, `open` or `resolved`. `page` key, `anchor` (selector bundle, element box, optional area, viewport, page coordinates) and `meta` (URL, title, viewport, `ref`, app version, extras) as JSON. Author and resolver as user and/or token. The working claim: user and/or token plus `working_since`. |
 | `comments`     | The thread. The squawk's own text is its first comment; replies follow. Author as user and/or token.                                                                                                                                                                                                                                             |
@@ -50,6 +50,8 @@ flowchart LR
 | `tokens`       | Bearer tokens, stored as SHA-256 hashes with a display prefix. `kind` is `login` (acts as the user who approved it; `client` is `overlay` or `cli`) or `agent` (acts as an agent named by the token, created by a user, optionally restricted to one site). Expiry, revocation, last use.                                                        |
 | `squawk_reads` | Per user and squawk: when the user last looked. Activity after that time makes the squawk unread for them.                                                                                                                                                                                                                                       |
 | `device_codes` | Pending device-code logins, device code hashed. Deleted when the client collects its token.                                                                                                                                                                                                                                                      |
+| `invites`      | Single-use guest invite links for one site and email address, secret stored as a SHA-256 hash. Expire after 14 days; redeemed or revoked once.                                                                                                                                                                                                   |
+| `site_guests`  | Which sites a guest may see, with who invited them. Created or renewed when the guest redeems an invite, deleted when a member revokes the guest.                                                                                                                                                                                                |
 
 Authorship is stored as two nullable columns. Only a user: written in the overlay or the inbox.
 Only a token: written by an agent token. Both: written by the user's agent through a CLI login
@@ -79,6 +81,17 @@ Migrations live in `packages/server/drizzle` and run inside the server before it
 - **CSRF.** Writes authenticated by the cookie must come from the server's own origin and carry a
   JSON body (or the multipart squawk upload). CORS on `/api` never allows credentials, so other
   origins can only use bearer tokens.
+- **Guests.** A member creates an invite (`POST /api/sites/:key/invites`) and sends the link
+  `<PUBLIC_URL>/invite#<secret>` themselves. The invite page posts the secret to
+  `/api/invites/redeem`, which marks the invite used, creates the guest user, adds the site to
+  `site_guests` and sets the normal session cookie. Every request of a guest (cookie or login
+  token) resolves the caller's allowed sites from `site_guests`; that is the same rule that limits
+  site-restricted tokens, so every route that checks one checks the other. Guests may use the
+  popup login (an overlay token acting as the guest) but get 403 on invites, token management,
+  device-code approval and renaming sites. Revoking a guest deletes the `site_guests` row, raises
+  `users.session_version` (old cookies stop working) and revokes all of the guest's tokens. An
+  OIDC sign-in clears the guest flag, and invites refuse addresses of the allowed domains and of
+  existing members.
 - **Development user.** `SQUAWK_DEV_USER` makes requests without credentials act as that user.
   The server refuses to start with it when `NODE_ENV=production`.
 
