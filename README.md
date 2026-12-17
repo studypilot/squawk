@@ -239,9 +239,10 @@ provider:
    **Sign in** in the overlay; the popup uses that session and gives the overlay its usual 30-day
    token.
 
-Guests see only the sites they were invited to, in the inbox, the overlay and the API alike, and
-everything else looks like it does not exist. They can list, read, create, reply to, resolve and
-draft squawks there. They cannot see other sites, invite anyone, rename sites, create tokens or
+Guests see only the sites they were invited to, and on those only the squawks they wrote
+themselves, with every reply to them; the team's own squawks stay internal. This holds in the
+inbox, the overlay and the API alike, and everything else looks like it does not exist. They can
+create, reply to, resolve and draft squawks there. They cannot see other sites, invite anyone, rename sites, create tokens or
 approve device-code logins, so the CLI login and the overlay's code fallback are not available to
 them. Inviting the same address to another site adds that site.
 

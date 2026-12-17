@@ -34,6 +34,7 @@ let context: TestContext
 let member: UserRow
 let memberCookie: Credentials
 let secretSquawk: SquawkDetail
+let teamSquawk: SquawkDetail
 
 beforeAll(async () => {
    context = await createTestContext({
@@ -49,7 +50,7 @@ beforeAll(async () => {
    member = signedIn.user
    memberCookie = { cookie: signedIn.cookie }
    secretSquawk = await createSquawk(secretSite, memberCookie, tinyPng)
-   await createSquawk(grantedSite, memberCookie, tinyPng)
+   teamSquawk = await createSquawk(grantedSite, memberCookie, tinyPng)
 })
 
 afterAll(() => context.close())
@@ -249,6 +250,7 @@ describe("guest access", () => {
    beforeAll(async () => {
       guest = await signInGuest("milde@school.example")
       overlay = await overlayTokenFor(guest)
+      await createSquawk(grantedSite, guest)
    })
 
    it("lists only the granted sites", async () => {
@@ -313,6 +315,67 @@ describe("guest access", () => {
          status: "open",
          commentCount: 0
       })
+   })
+
+   it("sees only its own squawks on its site, not the team's", async () => {
+      const screenshotId = teamSquawk.screenshot?.id ?? ""
+      expect(screenshotId).not.toBe("")
+      const byNumber = encodeURIComponent(`${grantedSite}#${teamSquawk.number}`)
+      for (const as of [guest, overlay]) {
+         const listResponse = await context.request(
+            "GET",
+            `/api/squawks?site=${encodeURIComponent(grantedSite)}&status=all`,
+            { credentials: as }
+         )
+         const listed = listSquawksResponseSchema.parse(await listResponse.json()).items
+         expect(listed.length).toBeGreaterThan(0)
+         expect(
+            listed.every(
+               item => item.author.kind === "user" && item.author.email === "milde@school.example"
+            )
+         ).toBe(true)
+
+         const attempts: [string, string, unknown][] = [
+            ["GET", `/api/squawks/${teamSquawk.id}`, undefined],
+            ["GET", `/api/squawks/${byNumber}`, undefined],
+            ["GET", `/api/screenshots/${screenshotId}`, undefined],
+            ["POST", `/api/squawks/${teamSquawk.id}/comments`, { body: "Hi" }],
+            ["PATCH", `/api/squawks/${teamSquawk.id}`, { status: "resolved" }],
+            ["PUT", `/api/squawks/${teamSquawk.id}/read`, {}],
+            ["DELETE", `/api/squawks/${teamSquawk.id}/working`, undefined]
+         ]
+         for (const [method, path, json] of attempts) {
+            const response = await context.request(method, path, { credentials: as, json })
+            expect({ method, path, status: response.status }).toEqual({ method, path, status: 404 })
+         }
+      }
+   })
+
+   it("sees the team's replies on its own squawks and counts only its own squawks", async () => {
+      const email = "counter@school.example"
+      const counter = await signInGuest(email, "count-site")
+      await createSquawk("count-site", memberCookie)
+      await createSquawk("count-site", memberCookie)
+      const own = await createSquawk("count-site", counter)
+      const reply = await context.request("POST", `/api/squawks/${own.id}/comments`, {
+         credentials: memberCookie,
+         json: { body: "Fixed, have a look" }
+      })
+      expect(reply.status).toBe(201)
+
+      const shown = await context.request("GET", `/api/squawks/${own.id}`, { credentials: counter })
+      expect(squawkDetailSchema.parse(await shown.json()).comments).toEqual(
+         expect.arrayContaining([expect.objectContaining({ body: "Fixed, have a look" })])
+      )
+
+      const sitesResponse = await context.request("GET", "/api/sites", { credentials: counter })
+      const [site] = listSitesResponseSchema.parse(await sitesResponse.json()).items
+      expect(site).toMatchObject({ key: "count-site", openCount: 1, resolvedCount: 0 })
+      const memberSites = await context.request("GET", "/api/sites", { credentials: memberCookie })
+      const memberSite = listSitesResponseSchema
+         .parse(await memberSites.json())
+         .items.find(entry => entry.key === "count-site")
+      expect(memberSite).toMatchObject({ openCount: 3 })
    })
 
    it("lists, shows, creates, replies, resolves, drafts and sees screenshots on its site", async () => {

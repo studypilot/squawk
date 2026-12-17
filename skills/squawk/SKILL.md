@@ -94,6 +94,9 @@ Rules for the loop:
 - Never resolve a squawk without a verified fix. A question or a "won't fix" proposal is a reply,
   not a resolve; leave the decision to the human.
 - Keep replies short and concrete: what changed, where, which commit. No pleasantries.
+- A squawk whose author's email is outside your team's domain comes from a guest (a customer or
+  partner). Reply in plain language about what they will see, without commit SHAs, branch or PR
+  links, file paths or internal notes.
 - Always look at the screenshot before changing code.
 - Token only from `SQUAWK_TOKEN` or the stored login. Never run `squawk token create`.
 - Quote references in the shell: `'feat/login#3'` (`#` is special in zsh).

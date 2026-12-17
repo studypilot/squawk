@@ -5,6 +5,7 @@ import {
    allowedSitesCondition,
    assertSiteAccess,
    getPrincipal,
+   guestOwnSquawksCondition,
    isGuest,
    type Principal
 } from "../auth/principal"
@@ -46,8 +47,8 @@ siteRoutes.patch("/:key", async c => {
 
 /**
  * Sites the caller may see, with squawk counts, most recently active first. Activity is a comment
- * or a resolution. Drafts are private, so they count neither as squawks nor as activity.
- * `unreadCount` is the caller's.
+ * or a resolution. Drafts are private, so they count neither as squawks nor as activity, and for a
+ * guest only their own squawks count. `unreadCount` is the caller's.
  */
 async function listSites(
    database: Database,
@@ -60,10 +61,11 @@ async function listSites(
          ? sql`0`.mapWith(Number)
          : sql`count(${squawks.id}) filter (where ${unreadCondition(userId)})`.mapWith(Number)
 
+   const ownSquawks = guestOwnSquawksCondition(principal) ?? sql`true`
    const lastCommentAt = sql`(
       select max(${comments.createdAt}) from ${comments}
       inner join ${squawks} on ${squawks.id} = ${comments.squawkId}
-      where ${squawks.siteId} = ${sites.id} and ${squawks.status} <> 'draft'
+      where ${squawks.siteId} = ${sites.id} and ${squawks.status} <> 'draft' and ${ownSquawks}
    )`
    const lastActivityAt = sql<Date | null>`greatest(${lastCommentAt}, max(${squawks.resolvedAt}))`
       .mapWith(sites.createdAt)
@@ -83,7 +85,7 @@ async function listSites(
          lastActivityAt
       })
       .from(sites)
-      .leftJoin(squawks, eq(squawks.siteId, sites.id))
+      .leftJoin(squawks, and(eq(squawks.siteId, sites.id), ownSquawks))
       .where(
          and(
             allowedSitesCondition(principal),
