@@ -86,7 +86,10 @@ Migrations live in `packages/server/drizzle` and run inside the server before it
   `/api/invites/redeem`, which marks the invite used, creates the guest user, adds the site to
   `site_guests` and sets the normal session cookie. Every request of a guest (cookie or login
   token) resolves the caller's allowed sites from `site_guests`; that is the same rule that limits
-  site-restricted tokens, so every route that checks one checks the other. Guests may use the
+  site-restricted tokens, so every route that checks one checks the other. On those sites a guest
+  sees only squawks with their own `author_user_id` (`assertSquawkVisible` for single squawks,
+  `guestOwnSquawksCondition` for lists and site counts); replies by others on them stay visible,
+  the team's own squawks stay internal. Guests may use the
   popup login (an overlay token acting as the guest) but get 403 on invites, token management,
   device-code approval and renaming sites. Revoking a guest deletes the `site_guests` row, raises
   `users.session_version` (old cookies stop working) and revokes all of the guest's tokens. An

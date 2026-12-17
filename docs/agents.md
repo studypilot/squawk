@@ -49,6 +49,9 @@ so the selectors describe the surroundings, not one specific thing.
    change (already fixed in a newer build, a duplicate, intended behaviour you can point to),
    decline it: `squawk dismiss 'KEY#N' --reason "..."` posts the reason and resolves it as
    dismissed.
+   A squawk whose author's email is outside your team's domain comes from a guest (a customer or
+   partner): answer in plain language about what they will see, without commit SHAs, branch or
+   PR links, file paths or internal notes.
 
 Quote references in the shell: `'feature/settings#3'` (`#` starts a comment in some shells).
 `#N` together with `--site KEY` works everywhere a reference is expected.

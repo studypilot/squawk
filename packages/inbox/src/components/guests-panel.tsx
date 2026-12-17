@@ -37,8 +37,9 @@ export function GuestsPanel({ siteKey }: { siteKey: string }) {
             Guests
          </h2>
          <p className="card-hint">
-            Invite someone without an account to review this site and nothing else. The link works
-            once and for {INVITE_TTL_DAYS} days; send it yourself.
+            Invite someone without an account to review this site and nothing else. Guests see only
+            the squawks they write and the replies to them, not the team's own. The link works once
+            and for {INVITE_TTL_DAYS} days; send it yourself.
          </p>
          <InviteForm siteKey={siteKey} onCreated={guests.reload} />
          {guests.error !== undefined && <ErrorNotice error={guests.error} />}

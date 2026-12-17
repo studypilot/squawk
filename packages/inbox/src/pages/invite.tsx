@@ -51,8 +51,8 @@ export function InvitePage() {
                You are invited to review
             </h1>
             <p className="text-2 device-intro">
-               Accept to sign in to Squawk as a guest. You will see the site you were invited to and
-               can leave comments on it. The link works once.
+               Accept to sign in to Squawk as a guest. You can leave comments on the site you were
+               invited to and will see the replies to them. The link works once.
             </p>
             <div className="button-row">
                <button

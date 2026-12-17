@@ -5,6 +5,7 @@ import type { Database } from "../db/index"
 import {
    siteGuests,
    sites,
+   squawks,
    tokens,
    users,
    type SquawkRow,
@@ -111,7 +112,11 @@ export function isOwnDraft(
    )
 }
 
-/** Drafts exist only for their author; everyone else gets a 404 as if they did not exist. */
+/**
+ * Drafts exist only for their author, and a guest sees only the squawks they wrote themselves:
+ * the team's own squawks on a site stay internal. Everyone else gets a 404 as if they did not
+ * exist. The list and count queries use `guestOwnSquawksCondition` for the same rule.
+ */
 export function assertSquawkVisible(
    principal: Principal,
    squawk: Pick<SquawkRow, "status" | "authorUserId">
@@ -119,6 +124,20 @@ export function assertSquawkVisible(
    if (squawk.status === "draft" && !isOwnDraft(principal, squawk)) {
       throw notFound("Squawk not found")
    }
+   if (isGuest(principal) && squawk.authorUserId !== guestUserId(principal)) {
+      throw notFound("Squawk not found")
+   }
+}
+
+/** Condition on `squawks` limiting a guest to their own squawks; undefined for everyone else. */
+export function guestOwnSquawksCondition(principal: Principal): SQL | undefined {
+   if (!isGuest(principal)) return undefined
+   return eq(squawks.authorUserId, guestUserId(principal))
+}
+
+function guestUserId(principal: Principal): string {
+   if (principal.kind !== "user") throw new Error("Only users can be guests")
+   return principal.user.id
 }
 
 /**

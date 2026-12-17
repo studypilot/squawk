@@ -35,6 +35,7 @@ import {
    assertSquawkVisible,
    authorColumns,
    getPrincipal,
+   guestOwnSquawksCondition,
    type Principal
 } from "../auth/principal"
 import type { AppEnv } from "../context"
@@ -82,6 +83,7 @@ squawkRoutes.get("/", async c => {
       statusCondition(query.status, principal),
       query.site ? eq(sites.key, query.site) : undefined,
       allowedSitesCondition(principal),
+      guestOwnSquawksCondition(principal),
       query.page ? eq(squawks.page, query.page) : undefined,
       query.unread ? unreadFilter(principal) : undefined,
       query.cursor ? olderThanCursor(query.cursor) : undefined
@@ -369,7 +371,8 @@ async function updateFirstCommentBody(
 
 /**
  * The squawk named by the `:ref` parameter, if the caller may see it: site-restricted tokens see
- * their site only, and drafts are visible to their author only. Anything else is a 404.
+ * their site only, drafts are visible to their author only, and guests see their own squawks
+ * only. Anything else is a 404.
  */
 async function findVisibleSquawk(
    c: Context<AppEnv>
