@@ -7,7 +7,7 @@
    "type": "module",
    "packageManager": "pnpm@11.10.0",
    "engines": {
-      "node": ">=22"
+      "node": ">=22.12"
    },
    "scripts": {
       "build": "rm -rf packages/server/public && pnpm -r --filter './packages/*' build",
@@ -18,12 +18,12 @@
       "format:check": "prettier --check ."
    },
    "devDependencies": {
-      "@eslint/js": "^9.39.0",
-      "@types/node": "^22.19.0",
-      "eslint": "^9.39.0",
-      "prettier": "^3.6.0",
-      "typescript": "^5.9.0",
-      "typescript-eslint": "^8.46.0",
-      "vitest": "^4.1.12"
+      "@eslint/js": "^10.0.1",
+      "@types/node": "^22.20.8",
+      "eslint": "^10.17.0",
+      "prettier": "^3.10.3",
+      "typescript": "^6.0.3",
+      "typescript-eslint": "^8.76.0",
+      "vitest": "^5.1.2"
    }
 }

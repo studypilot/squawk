@@ -284,7 +284,7 @@ it is optional.
 
 ## CLI
 
-Node 22 or newer. Install either way:
+Node 22.12 or newer. Install either way:
 
 ```bash
 # From GitHub Packages; needs a GitHub token with read:packages in ~/.npmrc

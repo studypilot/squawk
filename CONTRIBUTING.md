@@ -6,7 +6,7 @@ issue first and describe the problem before the solution.
 
 ## Setup
 
-Requirements: Node 22 or newer, pnpm (the version in `package.json` via `corepack enable`),
+Requirements: Node 22.12 or newer, pnpm (the version in `package.json` via `corepack enable`),
 Docker for Postgres.
 
 ```bash

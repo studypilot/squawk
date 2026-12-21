@@ -174,7 +174,7 @@ full round trip.
 
 ## Agents
 
-Install the CLI (Node 22 or newer), from GitHub Packages (needs a token with `read:packages`):
+Install the CLI (Node 22.12 or newer), from GitHub Packages (needs a token with `read:packages`):
 
 ```bash
 echo "@studypilot:registry=https://npm.pkg.github.com" >> ~/.npmrc
