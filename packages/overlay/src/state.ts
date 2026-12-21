@@ -31,6 +31,14 @@ export type PanelView = "closed" | "list" | "thread"
 /** `unread` lists unread squawks of either status; drafts always live in the review block. */
 export type ListFilter = "open" | "resolved" | "unread"
 export type Mode = "idle" | "pin" | "busy"
+/** The bottom corner the launcher sits in on wide screens; narrow screens center it. */
+export type LauncherSide = "left" | "right"
+
+export interface LauncherState {
+   side: LauncherSide
+   /** Collapsed to the Squawk mark by the reviewer; remembered per page origin. */
+   minimized: boolean
+}
 
 export interface OverlayState {
    siteKey: string
@@ -55,6 +63,9 @@ export interface OverlayState {
    filter: ListFilter
    mode: Mode
    extensionAvailable: boolean
+   launcher: LauncherState
+   /** The whole overlay is hidden: by the reviewer, or through `Squawk.hide()`. */
+   hidden: boolean
 }
 
 /** Newest activity first. */
