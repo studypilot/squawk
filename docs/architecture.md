@@ -1,6 +1,6 @@
 # Architecture
 
-Squawk is one server with three clients. The server is a Hono app on Node 22 that owns the
+Squawk is one server with three clients. The server is a Hono app on Node 24 that owns the
 Postgres database and the screenshot files, and serves the inbox and the overlay as static files.
 All clients talk to the same JSON API under `/api`.
 

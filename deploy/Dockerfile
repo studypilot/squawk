@@ -3,7 +3,7 @@
 
 # The build stage runs on the builder's own architecture; only the runtime stage below is
 # produced per target platform. Every production dependency is plain JavaScript.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS build
+FROM --platform=$BUILDPLATFORM node:24-alpine AS build
 WORKDIR /workspace
 RUN npm install --global corepack@latest && corepack enable
 
@@ -18,7 +18,7 @@ RUN pnpm build && mkdir -p packages/server/public
 # The server bundles @squawk/shared, so its production dependencies are plain npm packages.
 RUN pnpm --filter @squawk/server deploy --prod --legacy /deploy
 
-FROM node:22-alpine
+FROM node:24-alpine
 ENV NODE_ENV=production \
     DATA_DIR=/data \
     PORT=3000
