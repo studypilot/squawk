@@ -2,6 +2,3 @@ packages:
    - packages/*
 allowBuilds:
    esbuild: true
-overrides:
-   # jsdom 26 pins ws below the fix for GHSA memory exhaustion (dev only); drop with jsdom 27+.
-   ws@8: ^8.23.0

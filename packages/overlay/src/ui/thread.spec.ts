@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { SquawkDetail } from "@squawk/shared"
 import type { OverlayState } from "../state"
 import { ADA, ADAS_AGENT, SQUAWK_ID, squawkFixture } from "../test-fixtures"
@@ -77,6 +77,13 @@ describe("thread page link", () => {
 })
 
 describe("thread screenshot", () => {
+   // Vitest 5's createObjectURL cannot read a jsdom Blob; these tests only need some URL.
+   beforeEach(() => {
+      vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:test")
+      vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined)
+   })
+   afterEach(() => vi.restoreAllMocks())
+
    const screenshot = {
       id: "2c5e0f3a-7d4b-4e8a-b1c2-3d4e5f6a7b8c",
       width: 2000,

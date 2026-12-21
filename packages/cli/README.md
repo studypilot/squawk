@@ -7,7 +7,7 @@ humans and coding agents list them, read the thread and screenshot, reply, and r
 ## Install
 
 The package is published to GitHub Packages. Point the `@studypilot` scope at it once, then
-install globally (Node 22 or newer):
+install globally (Node 22.12 or newer):
 
 ```bash
 echo "@studypilot:registry=https://npm.pkg.github.com" >> ~/.npmrc

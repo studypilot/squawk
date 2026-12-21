@@ -20,7 +20,7 @@
       "zod": "^4.6.7"
    },
    "devDependencies": {
-      "@electric-sql/pglite": "^0.5.17",
+      "@electric-sql/pglite": "^0.6.3",
       "@squawk/shared": "workspace:*",
       "drizzle-kit": "^0.31.11",
       "esbuild": "^0.28.2",
