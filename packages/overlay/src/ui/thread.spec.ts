@@ -33,7 +33,9 @@ function threadState(thread: SquawkDetail): OverlayState {
       login: null,
       filter: "open",
       mode: "idle",
-      extensionAvailable: false
+      extensionAvailable: false,
+      launcher: { side: "right", minimized: false },
+      hidden: false
    }
 }
 

@@ -16,13 +16,14 @@ open previews within five minutes.
 ></script>
 ```
 
-| Attribute     | Default                              | Meaning                                                                                                                                                    |
-| ------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src`         |                                      | The overlay. Its origin is the Squawk server the overlay talks to.                                                                                         |
-| `data-site`   | the page's hostname                  | Site key: groups squawks and numbers them (`feature/settings#3`). At most 200 characters from `A-Z a-z 0-9 . _ : / @ -`; the server rejects anything else. |
-| `data-ref`    | none                                 | Commit, branch or build id the reviewer sees; stored as `meta.ref` on every squawk. At most 200 characters.                                                |
-| `data-page`   | path, query and hash of the location | Fixed page key. Turns off following the location (see below).                                                                                              |
-| `data-server` | the origin of `src`                  | Server origin, only needed when `squawk.js` is loaded from somewhere other than the Squawk server.                                                         |
+| Attribute       | Default                              | Meaning                                                                                                                                                    |
+| --------------- | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src`           |                                      | The overlay. Its origin is the Squawk server the overlay talks to.                                                                                         |
+| `data-site`     | the page's hostname                  | Site key: groups squawks and numbers them (`feature/settings#3`). At most 200 characters from `A-Z a-z 0-9 . _ : / @ -`; the server rejects anything else. |
+| `data-ref`      | none                                 | Commit, branch or build id the reviewer sees; stored as `meta.ref` on every squawk. At most 200 characters.                                                |
+| `data-page`     | path, query and hash of the location | Fixed page key. Turns off following the location (see below).                                                                                              |
+| `data-server`   | the origin of `src`                  | Server origin, only needed when `squawk.js` is loaded from somewhere other than the Squawk server.                                                         |
+| `data-position` | `bottom-right`                       | Corner of the launcher on wide screens: `bottom-right` or `bottom-left`. Use it when the page's own widgets (chat, cookie banner) sit in the other one.    |
 
 The overlay finds its own tag through `document.currentScript`, or else the first
 `script[data-server]` or `script[src*='squawk.js']` on the page. Without a server origin it logs a
@@ -58,15 +59,17 @@ the overlay no longer derives the key from the URL.
 
 Once loaded, `window.Squawk` has:
 
-| Member          | Effect                                                                                                                                  |
-| --------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `version`       | Overlay version.                                                                                                                        |
-| `setPage(key)`  | Sets the page key and stops following the location.                                                                                     |
-| `setSite(key)`  | Switches to another site key and reloads the squawks.                                                                                   |
-| `setMeta(meta)` | Merges facts into the metadata of new squawks, typically `appVersion`, `ref` and `extra` (a flat object of strings, numbers, booleans). |
-| `open()`        | Opens the panel.                                                                                                                        |
-| `close()`       | Closes the panel and leaves pin mode.                                                                                                   |
-| `capture()`     | Starts pin mode, like pressing `c`. Opens the panel with the sign-in first when the user is not signed in.                              |
+| Member          | Effect                                                                                                                                        |
+| --------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `version`       | Overlay version.                                                                                                                              |
+| `setPage(key)`  | Sets the page key and stops following the location.                                                                                           |
+| `setSite(key)`  | Switches to another site key and reloads the squawks.                                                                                         |
+| `setMeta(meta)` | Merges facts into the metadata of new squawks, typically `appVersion`, `ref` and `extra` (a flat object of strings, numbers, booleans).       |
+| `open()`        | Opens the panel.                                                                                                                              |
+| `close()`       | Closes the panel and leaves pin mode.                                                                                                         |
+| `capture()`     | Starts pin mode, like pressing `c`. Opens the panel with the sign-in first when the user is not signed in.                                    |
+| `hide()`        | Hides the whole overlay (launcher, pins, panel) until `show()`, for example while the page's own chat is open. Not remembered across reloads. |
+| `show()`        | Shows the overlay again, also after the reviewer hid it permanently.                                                                          |
 
 Calls made before the script has loaded go into a queue that the overlay replays on start:
 
@@ -81,6 +84,25 @@ Calls made before the script has loaded go into a queue that the overlay replays
 
 Every squawk records `url`, `title`, `userAgent`, `viewport` and `devicePixelRatio` on its own;
 values from `setMeta` win over them.
+
+## The launcher
+
+The launcher sits in the bottom right corner on wide screens (or the one from `data-position`)
+and at the bottom center on screens up to 639 px wide. Reviewers can move it out of the way
+themselves:
+
+- **Drag** it into the other bottom corner (wide screens only).
+- **Click the Squawk mark** for a menu:
+   - **Minimize** collapses the launcher to the mark; a click on the mark brings it back.
+     Collapsed, it still shows the number of unread squawks on the page, and `c` still starts pin
+     mode.
+   - **Hide until reload** and **Hide permanently** hide the whole overlay, after a note on how to
+     bring it back: `Alt+Shift+S` (`⌥⇧S` on a Mac), `Squawk.show()` in the console, or
+     `#squawk=show` at the end of the address (the way on phones and tablets), as well as opening
+     a `#squawk=<id>` link. While hidden, the other shortcuts are off.
+
+The corner, minimizing and hiding permanently are remembered in the page origin's `localStorage`
+under `squawk:overlay` and win over `data-position`.
 
 ## Loading it on previews only
 
@@ -123,7 +145,8 @@ use the code. Use `same-origin-allow-popups` on previews if you need COOP.
 
 ## Deep links
 
-`#squawk=<id>` in a page URL opens that thread when the overlay starts or the hash changes. The
+`#squawk=<id>` in a page URL opens that thread when the overlay starts or the hash changes.
+`#squawk=show` shows an overlay the reviewer hid and is then removed from the address. The
 overlay and the inbox build these links for you; other hash content (hash routers) is kept.
 
 ## Exact screenshots: the Chrome extension
@@ -142,13 +165,14 @@ What it may capture and when is described in [packages/extension/README.md](../p
 
 ## Keyboard
 
-| Key       | Action                                   |
-| --------- | ---------------------------------------- |
-| `c`       | Pin a new squawk                         |
-| `j` / `k` | Next / previous thread (also `]` / `[`)  |
-| `r`       | Resolve the open thread (with undo)      |
-| `u`       | Mark the open thread unread              |
-| `Esc`     | Leave a field, close the thread or panel |
+| Key           | Action                                   |
+| ------------- | ---------------------------------------- |
+| `c`           | Pin a new squawk                         |
+| `j` / `k`     | Next / previous thread (also `]` / `[`)  |
+| `r`           | Resolve the open thread (with undo)      |
+| `u`           | Mark the open thread unread              |
+| `Esc`         | Leave a field, close the thread or panel |
+| `Alt+Shift+S` | Hide or show the whole overlay           |
 
 Shortcuts are ignored while the page's own inputs have focus. A page shortcut on the same key
 wins: the overlay skips keys the page has already handled (`preventDefault`).

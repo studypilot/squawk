@@ -40,6 +40,8 @@ function listState(squawks: Squawk[], overrides: Partial<OverlayState> = {}): Ov
       filter: "open",
       mode: "idle",
       extensionAvailable: false,
+      launcher: { side: "right", minimized: false },
+      hidden: false,
       ...overrides
    }
 }

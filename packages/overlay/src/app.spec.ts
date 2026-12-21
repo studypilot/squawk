@@ -51,10 +51,14 @@ function requests(): { call: string; body: unknown }[] {
    }))
 }
 
-async function boot(queue: unknown[][] = []): Promise<SquawkApi> {
+async function boot(
+   queue: unknown[][] = [],
+   attributes: Record<string, string> = {}
+): Promise<SquawkApi> {
    const script = document.createElement("script")
    script.dataset.server = SERVER
    script.dataset.site = "feature/foo"
+   Object.assign(script.dataset, attributes)
    document.head.append(script)
    window.Squawk = { q: queue as [string, ...unknown[]][] }
    vi.resetModules()
@@ -165,7 +169,7 @@ describe("overlay bootstrap", () => {
       expect(squawk.version).toBe(version)
       expect(document.getElementById("squawk-root")?.parentElement).toBe(document.documentElement)
       expect(String(fetchMock.mock.calls[0]?.[0])).toContain("site=feature%2Ffoo")
-      expect(text(".badge")).toBe("1")
+      expect(text(".launcher .badge")).toBe("1")
    })
 
    it("lists squawks and opens a thread", async () => {
@@ -480,7 +484,7 @@ describe("over a modal dialog of the page", () => {
 
 describe("unread and working", () => {
    function badge(): HTMLElement | null {
-      return shadow().querySelector<HTMLElement>(".badge:not(.is-draft)")
+      return shadow().querySelector<HTMLElement>(".launcher .badge:not(.is-draft)")
    }
 
    it("counts unread squawks on the launcher before open ones", async () => {
@@ -583,5 +587,216 @@ describe("unread and working", () => {
       })
       expect(shadow().querySelector<HTMLElement>(".thread-banner.is-working")?.hidden).toBe(true)
       expect(shadow().querySelector(".item .working")).toBeNull()
+   })
+})
+
+describe("launcher position, minimizing and hiding", () => {
+   function group(): HTMLElement {
+      const element = shadow().querySelector<HTMLElement>(".launcher-group")
+      if (!element) throw new Error("launcher not rendered")
+      return element
+   }
+
+   function hostHidden(): boolean {
+      return document.getElementById("squawk-root")?.style.display === "none"
+   }
+
+   function stored(): unknown {
+      return JSON.parse(localStorage.getItem("squawk:overlay") ?? "null")
+   }
+
+   function pointer(type: string, clientX: number): void {
+      const pill = shadow().querySelector(".launcher-pill")
+      if (!pill) throw new Error("launcher not rendered")
+      // jsdom has no PointerEvent; the launcher reads only these fields.
+      pill.dispatchEvent(
+         new MouseEvent(type, { clientX, button: 0, bubbles: true, composed: true })
+      )
+   }
+
+   function menuItem(label: string): void {
+      const item = [...shadow().querySelectorAll<HTMLElement>(".launcher-menu-item")].find(
+         button => button.textContent === label
+      )
+      if (!item) throw new Error(`menu item ${label} not rendered`)
+      item.click()
+   }
+
+   function toggleKeys(target: EventTarget = window): void {
+      press("Í", target, { code: "KeyS", altKey: true, shiftKey: true })
+   }
+
+   /** A page reload: the old overlay goes, a new one boots with the same storage. */
+   async function reboot(attributes: Record<string, string> = {}): Promise<SquawkApi> {
+      for (const cleanUp of leftovers.splice(0)) cleanUp()
+      document.getElementById("squawk-root")?.remove()
+      document.head.innerHTML = ""
+      delete window.Squawk
+      return boot([], attributes)
+   }
+
+   it("sits in the corner from data-position, and the reviewer's drag wins", async () => {
+      await boot([], { position: "bottom-left" })
+      expect(group().classList.contains("is-left")).toBe(true)
+
+      localStorage.setItem("squawk:overlay", JSON.stringify({ side: "right" }))
+      await reboot({ position: "bottom-left" })
+      expect(group().classList.contains("is-left")).toBe(false)
+   })
+
+   it("moves to the corner it is dragged to and swallows the click that ends the drag", async () => {
+      await boot()
+      pointer("pointerdown", 900)
+      pointer("pointermove", 600)
+      expect(group().classList.contains("is-dragging")).toBe(true)
+      pointer("pointerup", 200)
+      click(".launcher")
+
+      expect(group().classList.contains("is-left")).toBe(true)
+      expect(group().classList.contains("is-dragging")).toBe(false)
+      expect(group().style.translate).toBe("")
+      expect(stored()).toEqual({ side: "left" })
+      expect(group().hidden).toBe(false)
+
+      await vi.advanceTimersByTimeAsync(0)
+      click(".launcher")
+      expect(group().hidden).toBe(true)
+   })
+
+   it("treats a short wobble as a click", async () => {
+      await boot()
+      pointer("pointerdown", 900)
+      pointer("pointermove", 903)
+      pointer("pointerup", 903)
+      click(".launcher")
+      expect(group().hidden).toBe(true)
+      expect(stored()).toBeNull()
+   })
+
+   it("minimizes to the mark from its menu, keeps unread replies visible and remembers it", async () => {
+      listed = squawkFixture({ unread: true })
+      await boot()
+      click(".launcher-mark")
+      expect(shadow().querySelector<HTMLElement>(".launcher-menu")?.hidden).toBe(false)
+      menuItem("Minimize")
+
+      expect(shadow().querySelector<HTMLElement>(".launcher-menu")?.hidden).toBe(true)
+      expect(group().classList.contains("is-minimized")).toBe(true)
+      expect(shadow().querySelector<HTMLElement>(".launcher")?.hidden).toBe(true)
+      expect(shadow().querySelector<HTMLElement>(".pin-button")?.hidden).toBe(true)
+      expect(text(".mark-badge")).toBe("1")
+      expect(shadow().querySelector<HTMLElement>(".mark-badge")?.hidden).toBe(false)
+      expect(stored()).toEqual({ minimized: true })
+
+      press("c")
+      expect(group().classList.contains("is-minimized")).toBe(false)
+      press("Escape")
+      expect(group().classList.contains("is-minimized")).toBe(true)
+
+      // Minimized, the mark expands the pill right away.
+      click(".launcher-mark")
+      expect(group().classList.contains("is-minimized")).toBe(false)
+      expect(shadow().querySelector<HTMLElement>(".launcher-menu")?.hidden).toBe(true)
+
+      localStorage.setItem("squawk:overlay", JSON.stringify({ minimized: true }))
+      await reboot()
+      expect(group().classList.contains("is-minimized")).toBe(true)
+   })
+
+   it("closes the menu with Escape before the page sees it", async () => {
+      await boot()
+      click(".launcher-mark")
+      const pageEscape = vi.fn((event: KeyboardEvent) => event.defaultPrevented)
+      document.addEventListener("keydown", pageEscape)
+      press("Escape", document.body, { cancelable: true })
+      document.removeEventListener("keydown", pageEscape)
+
+      expect(shadow().querySelector<HTMLElement>(".launcher-menu")?.hidden).toBe(true)
+      expect(pageEscape).toHaveReturnedWith(true)
+   })
+
+   it("explains how to come back before hiding until reload", async () => {
+      await boot()
+      click(".launcher-mark")
+      menuItem("Hide until reload")
+      expect(text(".launcher-menu")).toContain("until you reload")
+      expect(text(".launcher-menu")).toContain("Squawk.show()")
+      expect(hostHidden()).toBe(false)
+
+      click(".launcher-hide")
+      expect(hostHidden()).toBe(true)
+      expect(stored()).toBeNull()
+
+      // Hidden, the overlay's shortcuts are off and Escape stays the page's.
+      press("c")
+      expect(pinModeShown()).toBe(false)
+
+      toggleKeys()
+      expect(hostHidden()).toBe(false)
+
+      await reboot()
+      expect(hostHidden()).toBe(false)
+   })
+
+   function pinModeShown(): boolean {
+      return shadow().querySelector<HTMLElement>(".pin-mode")?.hidden === false
+   }
+
+   it("stays hidden across reloads when hidden permanently, until shown again", async () => {
+      await boot()
+      click(".launcher-mark")
+      menuItem("Hide permanently")
+      expect(text(".launcher-menu")).toContain("also after reloading")
+      click(".launcher-hide")
+      expect(stored()).toEqual({ hidden: true })
+
+      const squawk = await reboot()
+      expect(hostHidden()).toBe(true)
+      squawk.show()
+      expect(hostHidden()).toBe(false)
+      expect(stored()).toEqual({})
+   })
+
+   it("comes back for a deep link to a squawk", async () => {
+      localStorage.setItem("squawk:overlay", JSON.stringify({ hidden: true }))
+      await boot()
+      expect(hostHidden()).toBe(true)
+
+      history.replaceState(null, "", `/#squawk=${SQUAWK_ID}`)
+      window.dispatchEvent(new HashChangeEvent("hashchange"))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(hostHidden()).toBe(false)
+      expect(text(".thread-title")).toBe("#12")
+   })
+
+   it("comes back for #squawk=show and drops it from the address", async () => {
+      localStorage.setItem("squawk:overlay", JSON.stringify({ hidden: true }))
+      history.replaceState(null, "", "/#/route&squawk=show")
+      await boot()
+
+      expect(hostHidden()).toBe(false)
+      expect(location.hash).toBe("#/route")
+      expect(stored()).toEqual({})
+   })
+
+   it("ignores the toggle while the page's own field has focus", async () => {
+      await boot()
+      const input = document.createElement("input")
+      document.body.append(input)
+      toggleKeys(input)
+      input.remove()
+      expect(hostHidden()).toBe(false)
+
+      toggleKeys()
+      expect(hostHidden()).toBe(true)
+   })
+
+   it("hides and shows the whole overlay through the API, also from the queue", async () => {
+      const squawk = await boot([["hide"]])
+      expect(hostHidden()).toBe(true)
+      expect(stored()).toBeNull()
+
+      squawk.show()
+      expect(hostHidden()).toBe(false)
    })
 })

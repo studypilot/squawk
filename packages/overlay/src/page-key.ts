@@ -2,9 +2,15 @@ import { LIMITS, SQUAWK_LINK_FRAGMENT_KEY } from "@squawk/shared"
 
 const LOCATION_CHANGE_EVENT = "squawk:locationchange"
 
-const linkPattern = new RegExp(`(?:^|[#&?])${SQUAWK_LINK_FRAGMENT_KEY}=([0-9a-f-]{36})`, "i")
+/** `#squawk=show` brings back an overlay the reviewer hid; it works where no keyboard does. */
+export const SHOW_LINK = "show"
+
+const linkPattern = new RegExp(
+   `(?:^|[#&?])${SQUAWK_LINK_FRAGMENT_KEY}=([0-9a-f-]{36}|${SHOW_LINK}(?![^&]))`,
+   "i"
+)
 const linkWithSeparatorPattern = new RegExp(
-   `([#&?])${SQUAWK_LINK_FRAGMENT_KEY}=[0-9a-f-]{36}(&?)`,
+   `([#&?])${SQUAWK_LINK_FRAGMENT_KEY}=(?:[0-9a-f-]{36}|${SHOW_LINK}(?![^&]))(&?)`,
    "i"
 )
 
@@ -14,7 +20,7 @@ export interface LocationParts {
    hash: string
 }
 
-/** Squawk id from a `squawk=<uuid>` entry anywhere in the hash, or null. */
+/** Squawk id (or `show`) from a `squawk=<uuid>` entry anywhere in the hash, or null. */
 export function extractSquawkLinkId(hash: string): string | null {
    const match = linkPattern.exec(hash)
    return match?.[1]?.toLowerCase() ?? null

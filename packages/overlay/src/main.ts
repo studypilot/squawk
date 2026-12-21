@@ -2,6 +2,7 @@ import { version } from "../package.json"
 import { createOverlay } from "./app"
 import type { OverlayConfig, SquawkApi } from "./app"
 import { defaultSiteKey } from "./page-key"
+import type { LauncherSide } from "./state"
 
 type QueuedCall = [method: string, ...args: unknown[]]
 
@@ -11,7 +12,16 @@ declare global {
    }
 }
 
-const PUBLIC_METHODS = ["setPage", "setSite", "setMeta", "open", "close", "capture"] as const
+const PUBLIC_METHODS = [
+   "setPage",
+   "setSite",
+   "setMeta",
+   "open",
+   "close",
+   "capture",
+   "hide",
+   "show"
+] as const
 
 /**
  * Reads the embedding script tag. The server origin is `data-server` when given (dev setups load
@@ -24,8 +34,18 @@ function readConfig(script: HTMLScriptElement | null): OverlayConfig | null {
       serverOrigin: new URL(server, location.href).origin,
       siteKey: script.dataset.site || defaultSiteKey(location.hostname),
       pageKey: script.dataset.page || null,
-      ref: script.dataset.ref || null
+      ref: script.dataset.ref || null,
+      launcherSide: readLauncherSide(script.dataset.position)
    }
+}
+
+/** `data-position`: `bottom-right` (default) or `bottom-left`. */
+function readLauncherSide(position: string | undefined): LauncherSide {
+   if (position === "bottom-left") return "left"
+   if (position && position !== "bottom-right") {
+      console.warn(`[squawk] Unknown data-position "${position}", using bottom-right.`)
+   }
+   return "right"
 }
 
 function boot(script: HTMLScriptElement | null): void {

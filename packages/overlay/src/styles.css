@@ -483,11 +483,42 @@ textarea:focus {
    pointer-events: auto;
 }
 
+.launcher-group.is-left {
+   right: auto;
+   left: calc(20px + env(safe-area-inset-left));
+}
+
 @media (max-width: 639px) {
-   .launcher-group {
+   .launcher-group,
+   .launcher-group.is-left {
       right: auto;
       left: 50%;
       transform: translateX(-50%);
+   }
+
+   /* The pill is centered, so its menu is too. */
+   .launcher-group .launcher-menu,
+   .launcher-group.is-left .launcher-menu {
+      right: auto;
+      left: 50%;
+      transform: translateX(-50%);
+   }
+}
+
+/* Wide screens: the pill can be dragged into the other bottom corner. */
+@media (min-width: 640px) {
+   .launcher-pill {
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+   }
+
+   .launcher-group.is-dragging .launcher-pill {
+      cursor: grabbing;
+      box-shadow:
+         var(--sq-shadow-3),
+         0 0 0 2px var(--sq-primary);
    }
 }
 
@@ -504,11 +535,91 @@ textarea:focus {
 }
 
 .launcher-mark {
+   position: relative;
    display: grid;
    place-items: center;
    width: 32px;
    height: 32px;
+   padding: 0;
+   border: 0;
+   border-radius: 999px;
+   background: transparent;
    color: var(--sq-text);
+   cursor: pointer;
+   transition: background var(--sq-ease);
+}
+
+.launcher-mark:hover {
+   background: var(--sq-surface-3);
+}
+
+/* Menu of the mark, and the note before hiding the overlay; opens above the pill. */
+.launcher-menu {
+   position: absolute;
+   right: 0;
+   bottom: calc(100% + 8px);
+   display: flex;
+   flex-direction: column;
+   gap: 2px;
+   min-width: 200px;
+   max-width: min(300px, calc(100vw - 32px));
+   padding: 6px;
+   border-radius: var(--sq-radius-lg);
+   background: var(--sq-surface);
+   box-shadow: var(--sq-shadow-3);
+}
+
+.is-left .launcher-menu {
+   right: auto;
+   left: 0;
+}
+
+.launcher-menu[role="dialog"] {
+   width: 300px;
+   gap: 8px;
+   padding: 12px;
+}
+
+.launcher-menu-item {
+   height: 32px;
+   padding: 0 10px;
+   border: 0;
+   border-radius: var(--sq-radius-md);
+   background: transparent;
+   color: var(--sq-text);
+   text-align: left;
+   cursor: pointer;
+   transition: background var(--sq-ease);
+}
+
+.launcher-menu-item:hover,
+.launcher-menu-item:focus-visible {
+   background: var(--sq-surface-3);
+}
+
+.launcher-menu-note {
+   margin: 0;
+   color: var(--sq-text-2);
+   font-size: 13px;
+   line-height: 1.45;
+}
+
+.launcher-menu-note:first-child {
+   color: var(--sq-text);
+}
+
+.launcher-menu-actions {
+   display: flex;
+   justify-content: flex-end;
+   gap: 6px;
+   margin-top: 4px;
+}
+
+/* Minimized, unread replies still show, on the corner of the mark. */
+.mark-badge {
+   position: absolute;
+   top: -8px;
+   right: -10px;
 }
 
 .launcher,
@@ -582,7 +693,8 @@ textarea:focus {
    }
 
    .launcher,
-   .pin-button {
+   .pin-button,
+   .launcher-mark {
       height: 44px;
       min-width: 44px;
    }

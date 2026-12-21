@@ -86,3 +86,14 @@ describe("site keys and hrefs", () => {
       expect(stripSquawkLinkFromHref(`https://x.test/a#squawk=${ID}`)).toBe("https://x.test/a")
    })
 })
+
+describe("the show link", () => {
+   it("is found and stripped like a squawk id, but only as a whole value", () => {
+      expect(extractSquawkLinkId("#squawk=show")).toBe("show")
+      expect(extractSquawkLinkId("#/route&squawk=show&tab=2")).toBe("show")
+      expect(extractSquawkLinkId("#squawk=showroom")).toBeNull()
+      expect(stripSquawkLink("#/route&squawk=show&tab=2")).toBe("#/route&tab=2")
+      expect(stripSquawkLink("#squawk=show")).toBe("")
+      expect(stripSquawkLink("#squawk=showroom")).toBe("#squawk=showroom")
+   })
+})

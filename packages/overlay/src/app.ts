@@ -12,6 +12,7 @@ import { resolveAnchor } from "./anchor/resolve"
 import { ApiError, createApiClient } from "./api"
 import { readToken, runDeviceLogin, runPopupLogin, writeToken } from "./auth"
 import {
+   SHOW_LINK,
    buildSquawkLink,
    derivePageKey,
    extractSquawkLinkId,
@@ -20,15 +21,17 @@ import {
 } from "./page-key"
 import { takeScreenshot } from "./screenshot"
 import type { CapturedScreenshot } from "./screenshot"
+import { readOverlayPrefs, writeOverlayPrefs } from "./prefs"
 import { createExtensionBridge } from "./screenshot/extension"
 import { createStore, findSquawk, groupByPage } from "./state"
-import type { OverlayState } from "./state"
+import type { LauncherSide, OverlayState } from "./state"
 import styles from "./styles.css?inline"
 import { copyText } from "./ui/clipboard"
 import { createComposer } from "./ui/composer"
 import type { Composer, SubmitMode } from "./ui/composer"
 import { plural, workingDuration } from "./ui/format"
 import { createLauncher } from "./ui/launcher"
+import type { HideScope } from "./ui/launcher"
 import { createPanel } from "./ui/panel"
 import { createPinMode } from "./ui/pin-mode"
 import { createPinsLayer } from "./ui/pins"
@@ -45,6 +48,8 @@ export interface OverlayConfig {
    pageKey: string | null
    /** Value of `data-ref`, sent as `meta.ref`. */
    ref: string | null
+   /** Corner of the launcher from `data-position`, until the reviewer drags it elsewhere. */
+   launcherSide: LauncherSide
 }
 
 export interface SquawkApi {
@@ -55,6 +60,8 @@ export interface SquawkApi {
    open(): void
    close(): void
    capture(): void
+   hide(): void
+   show(): void
 }
 
 const PANEL_POLL_MS = 5_000
@@ -94,6 +101,7 @@ const OVERLAY_EVENTS = [
 ]
 
 export function createOverlay(config: OverlayConfig, version: string): SquawkApi {
+   const prefs = readOverlayPrefs()
    const store = createStore<OverlayState>({
       siteKey: config.siteKey,
       pageKey: config.pageKey ?? derivePageKey(location),
@@ -109,7 +117,12 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
       login: null,
       filter: "open",
       mode: "idle",
-      extensionAvailable: false
+      extensionAvailable: false,
+      launcher: {
+         side: prefs.side ?? config.launcherSide,
+         minimized: prefs.minimized ?? false
+      },
+      hidden: prefs.hidden ?? false
    })
 
    const api = createApiClient({
@@ -177,8 +190,34 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
    })
    const launcher = createLauncher({
       togglePanel: () => (store.get().panel === "closed" ? openPanel() : closePanel()),
-      togglePinMode: () => (store.get().mode === "pin" ? stopPinMode() : startPinMode())
+      togglePinMode: () => (store.get().mode === "pin" ? stopPinMode() : startPinMode()),
+      setMinimized(minimized) {
+         writeOverlayPrefs({ minimized })
+         setLauncher({ minimized })
+      },
+      moveTo(side) {
+         writeOverlayPrefs({ side })
+         setLauncher({ side })
+      },
+      hide: scope => hideOverlay(scope)
    })
+   function setLauncher(patch: Partial<OverlayState["launcher"]>): void {
+      store.set({ launcher: { ...store.get().launcher, ...patch } })
+   }
+
+   /**
+    * Hides everything of the overlay; only the toggle shortcut, `Squawk.show()` and a deep link
+    * bring it back. `always` survives reloads, null (`Squawk.hide()`) and `reload` do not.
+    */
+   function hideOverlay(scope: HideScope | null): void {
+      if (scope === "always") writeOverlayPrefs({ hidden: true })
+      store.set({ hidden: true })
+   }
+
+   function showOverlay(): void {
+      writeOverlayPrefs({ hidden: undefined })
+      store.set({ hidden: false })
+   }
    const panel = createPanel({
       close: closePanel,
       startPinMode,
@@ -256,6 +295,7 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
    }
 
    function render(state: OverlayState): void {
+      host.style.setProperty("display", state.hidden ? "none" : "block", "important")
       const thread = renderThread(state)
       launcher.render(state)
       panel.render(state, state.panel === "thread" ? thread : null)
@@ -740,6 +780,14 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
       if (event.isComposing) return
       const target = event.composedPath()[0]
       const inOverlay = event.composedPath().includes(host)
+      // Before the `defaultPrevented` check: it is the one way back while the overlay is hidden.
+      if (isToggleShortcut(event) && !event.repeat && !isEditable(target)) {
+         event.preventDefault()
+         if (store.get().hidden) showOverlay()
+         else hideOverlay("reload")
+         return
+      }
+      if (store.get().hidden) return
       // Before the `defaultPrevented` check: the overlay prevents its Escape itself (`ownsEscape`).
       // Overlay fields that handle Escape on their own stop it instead.
       if (event.key === "Escape") return handleEscape(event, target, inOverlay)
@@ -794,6 +842,7 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
          }
       }
       const state = store.get()
+      if (launcher.closeMenu()) return event.preventDefault()
       if (composer) composer.close()
       else if (state.threadId) closeThread()
       else if (state.panel !== "closed") closePanel()
@@ -808,8 +857,15 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
    function ownsEscape(event: KeyboardEvent): boolean {
       const path = event.composedPath()
       if (!path.includes(host) && isEditable(path[0])) return false
-      const { mode, threadId, panel: view } = store.get()
-      return composer !== null || mode !== "idle" || threadId !== null || view !== "closed"
+      const { mode, threadId, panel: view, hidden } = store.get()
+      if (hidden) return false
+      return (
+         launcher.isMenuOpen() ||
+         composer !== null ||
+         mode !== "idle" ||
+         threadId !== null ||
+         view !== "closed"
+      )
    }
 
    // A modal dialog in the page listens for Escape on the document in the capture phase and
@@ -851,8 +907,16 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
    let handledLinkId: string | null = null
    function openLinkedThread(): void {
       const linkedId = extractSquawkLinkId(location.hash)
+      if (linkedId === SHOW_LINK) {
+         // Done once used, so a later hide is not undone by a reload or the same link again.
+         history.replaceState(history.state, "", stripSquawkLinkFromHref(location.href))
+         showOverlay()
+         return
+      }
       if (!linkedId || linkedId === handledLinkId) return
       handledLinkId = linkedId
+      // Whoever follows a link to a squawk wants to see it.
+      if (store.get().hidden) showOverlay()
       openThread(linkedId)
    }
 
@@ -906,7 +970,9 @@ export function createOverlay(config: OverlayConfig, version: string): SquawkApi
          stopPinMode()
          closePanel()
       },
-      capture: startPinMode
+      capture: startPinMode,
+      hide: () => hideOverlay(null),
+      show: showOverlay
    }
 }
 
@@ -937,6 +1003,13 @@ function mergeList(previous: Squawk[], next: Squawk[]): Squawk[] {
       merged.length === previous.length &&
       merged.every((squawk, index) => squawk === previous[index])
    return unchanged ? previous : merged
+}
+
+/** Alt+Shift+S (⌥⇧S); by key position, since Alt changes the character on a Mac. */
+function isToggleShortcut(event: KeyboardEvent): boolean {
+   return (
+      event.altKey && event.shiftKey && !event.metaKey && !event.ctrlKey && event.code === "KeyS"
+   )
 }
 
 function isEditable(target: EventTarget | undefined): boolean {
